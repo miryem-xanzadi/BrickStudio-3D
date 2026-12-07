@@ -1,0 +1,6 @@
+{
+  "name": "BrickStudio 3D",
+  "description": "Interactive 3D LEGO brick editor with stud-snapping placement, classic and specialty bricks, PBR materials, mirror symmetry, undo/redo, starter builds, and blueprint export.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,3401 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>BrickStudio 3D</title>
+    <meta
+      name="description"
+      content="Interactive 3D LEGO brick editor with stud-snapping placement, classic and specialty bricks, PBR materials, mirror symmetry, undo/redo, starter builds, and blueprint export."
+    />
+    <meta property="og:title" content="BrickStudio 3D" />
+    <meta
+      property="og:description"
+      content="Interactive 3D LEGO brick editor with stud-snapping placement, classic and specialty bricks, PBR materials, mirror symmetry, undo/redo, starter builds, and blueprint export."
+    />
+    <meta property="og:type" content="website" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <style>
+      :root {
+        --bg-canvas: #eef0f4;
+        --surface: rgba(255, 255, 255, 0.96);
+        --surface-alt: #f3f4f6;
+        --surface-hover: #e5e7eb;
+        --border: rgba(17, 24, 39, 0.1);
+        --border-strong: rgba(17, 24, 39, 0.18);
+        --text-primary: #111827;
+        --text-secondary: #4b5563;
+        --text-muted: #6b7280;
+        --accent: #d92d20;
+        --accent-hover: #b42318;
+        --accent-soft: rgba(217, 45, 32, 0.1);
+        --shadow-dock: 0 12px 32px rgba(15, 23, 42, 0.12), 0 2px 6px rgba(15, 23, 42, 0.06);
+        --shadow-sm: 0 4px 12px rgba(15, 23, 42, 0.08);
+        --font-sans: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+        --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      }
+
+      html.dark {
+        --bg-canvas: #12151c;
+        --surface: rgba(24, 28, 36, 0.96);
+        --surface-alt: #212632;
+        --surface-hover: #2c3342;
+        --border: rgba(255, 255, 255, 0.1);
+        --border-strong: rgba(255, 255, 255, 0.2);
+        --text-primary: #f9fafb;
+        --text-secondary: #d1d5db;
+        --text-muted: #9ca3af;
+        --accent: #ef4444;
+        --accent-hover: #dc2626;
+        --accent-soft: rgba(239, 68, 68, 0.16);
+        --shadow-dock: 0 16px 40px rgba(0, 0, 0, 0.45), 0 2px 8px rgba(0, 0, 0, 0.3);
+        --shadow-sm: 0 6px 16px rgba(0, 0, 0, 0.32);
+      }
+
+      * {
+        box-sizing: border-box;
+        -webkit-tap-highlight-color: transparent;
+      }
+
+      html,
+      body {
+        margin: 0;
+        padding: 0;
+        width: 100%;
+        height: 100%;
+        overflow: hidden;
+        background: var(--bg-canvas);
+        color: var(--text-primary);
+        font-family: var(--font-sans);
+        user-select: none;
+      }
+
+      #viewport {
+        position: fixed;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        z-index: 1;
+      }
+
+      #viewport canvas {
+        display: block;
+        width: 100%;
+        height: 100%;
+        outline: none;
+      }
+
+      /* Top HUD Bar */
+      .top-bar {
+        position: fixed;
+        top: 16px;
+        left: 16px;
+        right: 16px;
+        z-index: 20;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 16px;
+        pointer-events: none;
+      }
+
+      .brand-cluster {
+        pointer-events: auto;
+        display: flex;
+        align-items: center;
+        gap: 14px;
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: 12px;
+        padding: 8px 14px;
+        box-shadow: var(--shadow-sm);
+      }
+
+      .brand-mark {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        font-size: 15px;
+        font-weight: 700;
+        letter-spacing: -0.02em;
+        white-space: nowrap;
+      }
+
+      .brand-brick-icon {
+        width: 22px;
+        height: 22px;
+        border-radius: 5px;
+        background: var(--accent);
+        display: grid;
+        place-items: center;
+        color: #fff;
+        flex-shrink: 0;
+      }
+
+      .meta-inline {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        font-size: 12px;
+        color: var(--text-muted);
+        font-variant-numeric: tabular-nums;
+        white-space: nowrap;
+      }
+
+      .meta-inline .sep {
+        opacity: 0.45;
+      }
+
+      .top-actions {
+        pointer-events: auto;
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: 12px;
+        padding: 5px;
+        box-shadow: var(--shadow-sm);
+        max-width: 100%;
+        overflow-x: auto;
+      }
+
+      .btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 6px;
+        height: 34px;
+        padding: 0 11px;
+        border-radius: 8px;
+        border: 1px solid transparent;
+        background: transparent;
+        color: var(--text-secondary);
+        font-family: inherit;
+        font-size: 12.5px;
+        font-weight: 600;
+        white-space: nowrap;
+        flex-shrink: 0;
+        cursor: pointer;
+        transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease, transform 100ms ease;
+      }
+
+      .btn:hover:not(:disabled) {
+        background: var(--surface-alt);
+        color: var(--text-primary);
+      }
+
+      .btn:active:not(:disabled) {
+        transform: scale(0.97);
+      }
+
+      .btn:disabled {
+        opacity: 0.38;
+        cursor: not-allowed;
+      }
+
+      .btn:focus-visible,
+      .swatch-btn:focus-visible,
+      .brick-card:focus-visible {
+        outline: 2px solid var(--accent);
+        outline-offset: 2px;
+      }
+
+      .btn-icon {
+        width: 34px;
+        padding: 0;
+      }
+
+      .btn-primary {
+        background: var(--accent);
+        color: #ffffff;
+      }
+
+      .btn-primary:hover:not(:disabled) {
+        background: var(--accent-hover);
+        color: #ffffff;
+      }
+
+      .btn.active {
+        background: var(--accent-soft);
+        color: var(--accent);
+        border-color: rgba(217, 45, 32, 0.25);
+      }
+
+      .divider-v {
+        width: 1px;
+        height: 20px;
+        background: var(--border);
+        margin: 0 2px;
+        flex-shrink: 0;
+      }
+
+      /* Floating Bottom Control Dock */
+      .dock-wrapper {
+        position: fixed;
+        bottom: 16px;
+        left: 50%;
+        transform: translateX(-50%);
+        width: min(1040px, calc(100vw - 24px));
+        z-index: 25;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        transition: transform 220ms cubic-bezier(0.16, 1, 0.3, 1);
+        pointer-events: none;
+      }
+
+      .dock-wrapper.collapsed {
+        transform: translate(-50%, calc(100% - 24px));
+      }
+
+      .dock-toggle-tab {
+        pointer-events: auto;
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        height: 28px;
+        padding: 0 14px;
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-bottom: none;
+        border-radius: 10px 10px 0 0;
+        color: var(--text-secondary);
+        font-family: inherit;
+        font-size: 11.5px;
+        font-weight: 600;
+        cursor: pointer;
+        box-shadow: 0 -4px 12px rgba(0, 0, 0, 0.05);
+        transition: color 140ms ease, background-color 140ms ease;
+      }
+
+      .dock-toggle-tab:hover {
+        color: var(--text-primary);
+        background: var(--surface-alt);
+      }
+
+      .dock-panel {
+        pointer-events: auto;
+        width: 100%;
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: 14px;
+        box-shadow: var(--shadow-dock);
+        padding: 10px 12px 12px;
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+      }
+
+      /* Dock Row 1: Tools & View Controls */
+      .dock-row-top {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        flex-wrap: wrap;
+      }
+
+      .tool-group {
+        display: flex;
+        align-items: center;
+        gap: 4px;
+        background: var(--surface-alt);
+        padding: 3px;
+        border-radius: 9px;
+      }
+
+      .tool-btn {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        height: 30px;
+        padding: 0 10px;
+        border-radius: 7px;
+        border: none;
+        background: transparent;
+        color: var(--text-secondary);
+        font-family: inherit;
+        font-size: 12px;
+        font-weight: 600;
+        white-space: nowrap;
+        cursor: pointer;
+        transition: background-color 130ms ease, color 130ms ease, box-shadow 130ms ease;
+      }
+
+      .tool-btn:hover {
+        color: var(--text-primary);
+      }
+
+      .tool-btn.active {
+        background: var(--surface);
+        color: var(--text-primary);
+        box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12);
+      }
+
+      .tool-btn.active.erase-active {
+        color: var(--accent);
+      }
+
+      .kbd {
+        font-family: var(--font-mono);
+        font-size: 10px;
+        opacity: 0.6;
+        font-weight: 500;
+      }
+
+      .utility-strip {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        flex-wrap: wrap;
+      }
+
+      .slider-inline {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        padding: 0 8px;
+        height: 32px;
+        border-radius: 8px;
+        background: var(--surface-alt);
+        font-size: 11.5px;
+        font-weight: 600;
+        color: var(--text-secondary);
+        white-space: nowrap;
+      }
+
+      .slider-inline input[type='range'] {
+        width: 78px;
+        accent-color: var(--accent);
+        cursor: pointer;
+      }
+
+      .slider-val {
+        font-family: var(--font-mono);
+        font-size: 11px;
+        font-variant-numeric: tabular-nums;
+        min-width: 32px;
+        text-align: right;
+        color: var(--text-primary);
+      }
+
+      /* Dock Row 2: Brick Categories + Part Cards + Colors */
+      .dock-row-main {
+        display: grid;
+        grid-template-columns: 1fr auto;
+        gap: 12px;
+        align-items: stretch;
+        border-top: 1px solid var(--border);
+        padding-top: 10px;
+      }
+
+      .bricks-section {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        min-width: 0;
+      }
+
+      .category-tabs {
+        display: flex;
+        align-items: center;
+        gap: 4px;
+        overflow-x: auto;
+        scrollbar-width: none;
+      }
+
+      .category-tabs::-webkit-scrollbar {
+        display: none;
+      }
+
+      .cat-tab {
+        height: 26px;
+        padding: 0 10px;
+        border-radius: 6px;
+        border: none;
+        background: transparent;
+        color: var(--text-muted);
+        font-family: inherit;
+        font-size: 12px;
+        font-weight: 600;
+        white-space: nowrap;
+        cursor: pointer;
+        transition: background-color 120ms ease, color 120ms ease;
+      }
+
+      .cat-tab:hover {
+        color: var(--text-primary);
+        background: var(--surface-alt);
+      }
+
+      .cat-tab.active {
+        background: var(--accent-soft);
+        color: var(--accent);
+      }
+
+      .brick-rail {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        overflow-x: auto;
+        padding-bottom: 2px;
+        scrollbar-width: thin;
+      }
+
+      .brick-card {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 3px;
+        min-width: 68px;
+        height: 58px;
+        padding: 4px 8px;
+        border-radius: 9px;
+        border: 1px solid var(--border);
+        background: var(--surface-alt);
+        color: var(--text-secondary);
+        font-family: inherit;
+        cursor: pointer;
+        flex-shrink: 0;
+        transition: border-color 130ms ease, background-color 130ms ease, transform 100ms ease;
+      }
+
+      .brick-card:hover {
+        border-color: var(--border-strong);
+        color: var(--text-primary);
+      }
+
+      .brick-card.active {
+        border-color: var(--accent);
+        background: var(--accent-soft);
+        color: var(--text-primary);
+      }
+
+      .brick-card svg {
+        width: 34px;
+        height: 26px;
+        display: block;
+      }
+
+      .brick-card-label {
+        font-size: 10.5px;
+        font-weight: 600;
+        white-space: nowrap;
+        line-height: 1.1;
+      }
+
+      /* Palette Section */
+      .palette-section {
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+        gap: 6px;
+        border-left: 1px solid var(--border);
+        padding-left: 12px;
+        width: 264px;
+      }
+
+      .palette-header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        font-size: 11.5px;
+        color: var(--text-muted);
+      }
+
+      .palette-active-name {
+        font-weight: 600;
+        color: var(--text-primary);
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        max-width: 165px;
+      }
+
+      .swatch-grid {
+        display: grid;
+        grid-template-columns: repeat(8, 1fr);
+        gap: 5px;
+      }
+
+      .swatch-btn {
+        width: 24px;
+        height: 24px;
+        border-radius: 6px;
+        border: 1px solid rgba(0, 0, 0, 0.16);
+        cursor: pointer;
+        position: relative;
+        transition: transform 110ms ease, box-shadow 110ms ease;
+        padding: 0;
+      }
+
+      .swatch-btn:hover {
+        transform: scale(1.1);
+      }
+
+      .swatch-btn.active {
+        box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--accent);
+        transform: scale(1.06);
+        z-index: 2;
+      }
+
+      .swatch-btn.is-trans::after {
+        content: '';
+        position: absolute;
+        inset: 3px;
+        border-radius: 3px;
+        border: 1px solid rgba(255, 255, 255, 0.7);
+        background: linear-gradient(135deg, rgba(255, 255, 255, 0.55) 0%, rgba(255, 255, 255, 0) 60%);
+      }
+
+      .swatch-btn.is-metal::after {
+        content: '';
+        position: absolute;
+        inset: 0;
+        border-radius: 5px;
+        background: linear-gradient(135deg, rgba(255, 255, 255, 0.5) 0%, transparent 48%, rgba(0, 0, 0, 0.18) 100%);
+      }
+
+      /* Selected Brick Contextual Bar (above dock when a brick is selected) */
+      .selection-bar {
+        pointer-events: auto;
+        display: none;
+        align-items: center;
+        gap: 6px;
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: 10px;
+        padding: 5px 10px;
+        margin-bottom: 8px;
+        box-shadow: var(--shadow-sm);
+        font-size: 12px;
+      }
+
+      .selection-bar.visible {
+        display: flex;
+      }
+
+      .selection-label {
+        font-weight: 600;
+        color: var(--text-primary);
+        margin-right: 4px;
+        white-space: nowrap;
+      }
+
+      /* Popovers & Modals */
+      .modal-backdrop {
+        position: fixed;
+        inset: 0;
+        z-index: 50;
+        background: rgba(15, 23, 42, 0.48);
+        display: none;
+        align-items: center;
+        justify-content: center;
+        padding: 20px;
+      }
+
+      .modal-backdrop.open {
+        display: flex;
+      }
+
+      .modal-card {
+        width: min(560px, 100%);
+        max-height: 82vh;
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: 14px;
+        box-shadow: var(--shadow-dock);
+        display: flex;
+        flex-direction: column;
+        overflow: hidden;
+      }
+
+      .modal-header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 14px 18px;
+        border-bottom: 1px solid var(--border);
+      }
+
+      .modal-title {
+        margin: 0;
+        font-size: 15px;
+        font-weight: 700;
+      }
+
+      .modal-body {
+        padding: 16px 18px;
+        overflow-y: auto;
+        display: flex;
+        flex-direction: column;
+        gap: 14px;
+      }
+
+      .template-grid {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 10px;
+      }
+
+      .template-card {
+        display: flex;
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 6px;
+        padding: 12px 14px;
+        border-radius: 10px;
+        border: 1px solid var(--border);
+        background: var(--surface-alt);
+        color: var(--text-primary);
+        font-family: inherit;
+        text-align: left;
+        cursor: pointer;
+        transition: border-color 140ms ease, background-color 140ms ease;
+      }
+
+      .template-card:hover {
+        border-color: var(--accent);
+        background: var(--accent-soft);
+      }
+
+      .template-name {
+        font-size: 13.5px;
+        font-weight: 700;
+      }
+
+      .template-meta {
+        font-size: 12px;
+        color: var(--text-muted);
+        font-variant-numeric: tabular-nums;
+      }
+
+      .bom-table {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 13px;
+      }
+
+      .bom-table th {
+        text-align: left;
+        font-size: 11.5px;
+        font-weight: 600;
+        color: var(--text-muted);
+        padding: 6px 8px;
+        border-bottom: 1px solid var(--border);
+      }
+
+      .bom-table td {
+        padding: 8px;
+        border-bottom: 1px solid var(--border);
+        vertical-align: middle;
+      }
+
+      .bom-table td.qty {
+        text-align: right;
+        font-family: var(--font-mono);
+        font-weight: 600;
+        font-variant-numeric: tabular-nums;
+      }
+
+      .color-chip {
+        display: inline-block;
+        width: 12px;
+        height: 12px;
+        border-radius: 3px;
+        border: 1px solid rgba(0, 0, 0, 0.2);
+        vertical-align: middle;
+        margin-right: 6px;
+      }
+
+      .settings-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        padding: 8px 0;
+        border-bottom: 1px solid var(--border);
+        font-size: 13px;
+      }
+
+      .settings-row:last-child {
+        border-bottom: none;
+      }
+
+      .segmented {
+        display: inline-flex;
+        background: var(--surface-alt);
+        padding: 3px;
+        border-radius: 8px;
+        gap: 2px;
+      }
+
+      .seg-btn {
+        height: 26px;
+        padding: 0 10px;
+        border-radius: 6px;
+        border: none;
+        background: transparent;
+        color: var(--text-secondary);
+        font-family: inherit;
+        font-size: 12px;
+        font-weight: 600;
+        cursor: pointer;
+      }
+
+      .seg-btn.active {
+        background: var(--surface);
+        color: var(--text-primary);
+        box-shadow: 0 1px 2px rgba(0, 0, 0, 0.1);
+      }
+
+      /* Subtle coordinate / hint toast at bottom-left */
+      .coord-readout {
+        position: fixed;
+        top: 66px;
+        left: 16px;
+        z-index: 15;
+        font-family: var(--font-mono);
+        font-size: 11.5px;
+        font-variant-numeric: tabular-nums;
+        color: var(--text-muted);
+        pointer-events: none;
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: 8px;
+        padding: 4px 9px;
+        opacity: 0;
+        transition: opacity 150ms ease;
+      }
+
+      .coord-readout.visible {
+        opacity: 1;
+      }
+
+      /* WebGL fallback notice */
+      .webgl-fallback {
+        position: fixed;
+        inset: 0;
+        z-index: 100;
+        display: none;
+        align-items: center;
+        justify-content: center;
+        background: var(--bg-canvas);
+        padding: 24px;
+        text-align: center;
+      }
+
+      .webgl-fallback.visible {
+        display: flex;
+      }
+
+      @media (max-width: 900px) {
+        .dock-row-main {
+          grid-template-columns: 1fr;
+        }
+        .palette-section {
+          border-left: none;
+          border-top: 1px solid var(--border);
+          padding-left: 0;
+          padding-top: 8px;
+          width: 100%;
+        }
+        .swatch-grid {
+          grid-template-columns: repeat(12, 1fr);
+        }
+        .meta-inline {
+          display: none;
+        }
+      }
+
+      @media (max-width: 600px) {
+        .top-bar {
+          top: 10px;
+          left: 10px;
+          right: 10px;
+        }
+        .swatch-grid {
+          grid-template-columns: repeat(8, 1fr);
+        }
+        .template-grid {
+          grid-template-columns: 1fr;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div id="viewport" aria-label="3D LEGO build canvas"></div>
+
+    <div class="webgl-fallback" id="webglFallback">
+      <div class="modal-card" style="padding: 24px; max-width: 420px;">
+        <h2 style="margin: 0 0 8px; font-size: 18px;">3D Viewport Unavailable</h2>
+        <p style="margin: 0; font-size: 14px; color: var(--text-secondary);">
+          WebGL could not be initialized in this browser context. Enable hardware acceleration or reload the page to restore the 3D editor.
+        </p>
+      </div>
+    </div>
+
+    <header class="top-bar">
+      <div class="brand-cluster">
+        <div class="brand-mark">
+          <span class="brand-brick-icon" aria-hidden="true">
+            <svg width="14" height="14" viewBox="0 0 16 16" fill="none">
+              <rect x="2" y="5" width="12" height="9" rx="1.5" fill="currentColor" />
+              <rect x="4" y="2.5" width="3" height="2.5" rx="0.8" fill="currentColor" />
+              <rect x="9" y="2.5" width="3" height="2.5" rx="0.8" fill="currentColor" />
+            </svg>
+          </span>
+          <span>BrickStudio 3D</span>
+        </div>
+        <div class="meta-inline" id="buildStats">
+          <span id="statBricks">0 bricks</span>
+          <span class="sep" aria-hidden="true">·</span>
+          <span id="statPlate">20×20 plate</span>
+          <span class="sep" aria-hidden="true">·</span>
+          <span id="statRot">0°</span>
+        </div>
+      </div>
+
+      <div class="top-actions">
+        <button class="btn btn-icon" id="btnUndo" title="Undo (Ctrl+Z)" aria-label="Undo">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7v6h6"/><path d="M21 17a9 9 0 0 0-9-9 9 9 0 0 0-6 2.3L3 13"/></svg>
+        </button>
+        <button class="btn btn-icon" id="btnRedo" title="Redo (Ctrl+Y)" aria-label="Redo">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M21 7v6h-6"/><path d="M3 17a9 9 0 0 1 9-9 9 9 0 0 1 6 2.3l3 2.7"/></svg>
+        </button>
+        <span class="divider-v"></span>
+        <button class="btn" id="btnTemplates">Templates</button>
+        <button class="btn" id="btnParts">Parts List</button>
+        <button class="btn" id="btnSettings">Studio</button>
+        <span class="divider-v"></span>
+        <button class="btn" id="btnImportJson" title="Load JSON blueprint">Import</button>
+        <button class="btn" id="btnExportJson" title="Download JSON blueprint">Save JSON</button>
+        <button class="btn btn-primary" id="btnSnapshot" title="Export PNG snapshot">Snapshot</button>
+        <input type="file" id="fileInputJson" accept=".json,application/json" hidden />
+      </div>
+    </header>
+
+    <div class="coord-readout" id="coordReadout">X 0 · Y 0 · Z 0</div>
+
+    <div class="dock-wrapper" id="dockWrapper">
+      <div class="selection-bar" id="selectionBar">
+        <span class="selection-label" id="selectionLabel">Selected Brick</span>
+        <button class="btn" id="btnSelLeft" title="Nudge -X (Left Arrow)">←</button>
+        <button class="btn" id="btnSelRight" title="Nudge +X (Right Arrow)">→</button>
+        <button class="btn" id="btnSelBack" title="Nudge -Z (Up Arrow)">↑</button>
+        <button class="btn" id="btnSelFwd" title="Nudge +Z (Down Arrow)">↓</button>
+        <button class="btn" id="btnSelUp" title="Move Up 1 Plate (])">+Y</button>
+        <button class="btn" id="btnSelDown" title="Move Down 1 Plate ([)">−Y</button>
+        <span class="divider-v"></span>
+        <button class="btn" id="btnSelRotate" title="Rotate 90° (R)">Rotate</button>
+        <button class="btn" id="btnSelDup" title="Duplicate (D)">Duplicate</button>
+        <button class="btn" id="btnSelPaint" title="Apply Active Color">Recolor</button>
+        <button class="btn" id="btnSelDelete" style="color: var(--accent);" title="Delete (Del)">Delete</button>
+      </div>
+
+      <button class="dock-toggle-tab" id="btnToggleDock" title="Toggle Dock (H)">
+        <svg id="dockChevron" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
+        <span id="dockToggleText">Hide Dock</span>
+      </button>
+
+      <div class="dock-panel">
+        <div class="dock-row-top">
+          <div class="tool-group" role="tablist" aria-label="Editor Tools">
+            <button class="tool-btn active" data-tool="build" title="Place Bricks (B)">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/></svg>
+              Build <span class="kbd">B</span>
+            </button>
+            <button class="tool-btn" data-tool="paint" title="Paint Bricks (P)">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m19 11-8-8-8.6 8.6a2 2 0 0 0 0 2.8l5.2 5.2c.8.8 2 .8 2.8 0L19 11Z"/><path d="m5 2 5 5"/><path d="M2 13h15"/><path d="M22 20a2 2 0 1 1-4 0c0-1.6 1.7-2.4 2-4 .3 1.6 2 2.4 2 4Z"/></svg>
+              Paint <span class="kbd">P</span>
+            </button>
+            <button class="tool-btn" data-tool="pick" title="Sample Brick & Color (I)">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m2 22 1-1h3l9-9"/><path d="M3 21v-3l9-9"/><path d="m15 6 3.4-3.4a2.1 2.1 0 1 1 3 3L18 9l.4.4a2.1 2.1 0 1 1-3 3l-3.8-3.8a2.1 2.1 0 1 1 3-3l.4.4Z"/></svg>
+              Pick <span class="kbd">I</span>
+            </button>
+            <button class="tool-btn" data-tool="select" title="Select & Nudge Brick (V)">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m3 3 7.07 16.97 2.51-7.39 7.39-2.51L3 3z"/></svg>
+              Select <span class="kbd">V</span>
+            </button>
+            <button class="tool-btn erase-active" data-tool="erase" title="Erase Bricks (E or Alt+Click)">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m7 21-4.3-4.3c-1-1-1-2.5 0-3.4l9.6-9.6c1-1 2.5-1 3.4 0l5.6 5.6c1 1 1 2.5 0 3.4L13 21"/><path d="M22 21H7"/><path d="m5 11 9 9"/></svg>
+              Erase <span class="kbd">E</span>
+            </button>
+          </div>
+
+          <div class="utility-strip">
+            <button class="btn" id="btnRotate" title="Rotate Brick 90° (R)">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/></svg>
+              Rotate <span class="kbd">R</span>
+            </button>
+            <button class="btn" id="btnMirror" title="Mirror X Symmetry (M)">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3v18"/><path d="m8 7-5 5 5 5V7z"/><path d="m16 7 5 5-5 5V7z"/></svg>
+              Mirror <span class="kbd">M</span>
+            </button>
+
+            <div class="slider-inline" title="Explode Layers">
+              <span>Explode</span>
+              <input type="range" id="explodeSlider" min="0" max="100" value="0" />
+              <span class="slider-val" id="explodeVal">0%</span>
+            </div>
+
+            <div class="slider-inline" title="Build Step Replay">
+              <span>Steps</span>
+              <input type="range" id="stepSlider" min="0" max="0" value="0" />
+              <span class="slider-val" id="stepVal">0/0</span>
+            </div>
+
+            <div class="tool-group" aria-label="Camera Presets">
+              <button class="tool-btn" data-cam="iso" title="Isometric Camera">Iso</button>
+              <button class="tool-btn" data-cam="front" title="Front Camera">Front</button>
+              <button class="tool-btn" data-cam="top" title="Top Camera">Top</button>
+              <button class="tool-btn" id="btnSpin" title="Turntable Spin">Spin</button>
+            </div>
+
+            <button class="btn btn-icon" id="btnTheme" title="Toggle Studio Light / Dark">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></svg>
+            </button>
+            <button class="btn btn-icon" id="btnSound" title="Toggle Brick Snap Sound">
+              <svg id="soundIconOn" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>
+              <svg id="soundIconOff" style="display:none" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="22" y1="9" x2="16" y2="15"/><line x1="16" y1="9" x2="22" y2="15"/></svg>
+            </button>
+          </div>
+        </div>
+
+        <div class="dock-row-main">
+          <div class="bricks-section">
+            <div class="category-tabs" id="categoryTabs"></div>
+            <div class="brick-rail" id="brickRail"></div>
+          </div>
+
+          <div class="palette-section">
+            <div class="palette-header">
+              <span>Material Color</span>
+              <span class="palette-active-name" id="activeColorName">Bright Red</span>
+            </div>
+            <div class="swatch-grid" id="swatchGrid"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Templates Modal -->
+    <div class="modal-backdrop" id="modalTemplates" role="dialog" aria-modal="true" aria-labelledby="templatesTitle">
+      <div class="modal-card">
+        <div class="modal-header">
+          <h2 class="modal-title" id="templatesTitle">Starter Builds &amp; Baseplate</h2>
+          <button class="btn" data-close="modalTemplates">Close</button>
+        </div>
+        <div class="modal-body">
+          <div class="template-grid" id="templateGrid"></div>
+          <div style="display: flex; justify-content: flex-end; gap: 8px; padding-top: 6px; border-top: 1px solid var(--border);">
+            <button class="btn" id="btnClearPlate" style="color: var(--accent);">Clear Entire Baseplate</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Parts List Modal -->
+    <div class="modal-backdrop" id="modalParts" role="dialog" aria-modal="true" aria-labelledby="partsTitle">
+      <div class="modal-card">
+        <div class="modal-header">
+          <h2 class="modal-title" id="partsTitle">Parts Inventory</h2>
+          <button class="btn" data-close="modalParts">Close</button>
+        </div>
+        <div class="modal-body" id="partsModalBody"></div>
+      </div>
+    </div>
+
+    <!-- Studio Settings Modal -->
+    <div class="modal-backdrop" id="modalSettings" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
+      <div class="modal-card">
+        <div class="modal-header">
+          <h2 class="modal-title" id="settingsTitle">Studio &amp; Baseplate Settings</h2>
+          <button class="btn" data-close="modalSettings">Close</button>
+        </div>
+        <div class="modal-body">
+          <div class="settings-row">
+            <span>Baseplate Dimensions</span>
+            <div class="segmented" id="plateSizeSeg">
+              <button class="seg-btn" data-size="16">16×16</button>
+              <button class="seg-btn active" data-size="20">20×20</button>
+              <button class="seg-btn" data-size="24">24×24</button>
+              <button class="seg-btn" data-size="32">32×32</button>
+            </div>
+          </div>
+          <div class="settings-row">
+            <span>Baseplate Color</span>
+            <div class="segmented" id="plateColorSeg">
+              <button class="seg-btn active" data-pcolor="gray">Gray</button>
+              <button class="seg-btn" data-pcolor="green">Meadow</button>
+              <button class="seg-btn" data-pcolor="sand">Sand</button>
+              <button class="seg-btn" data-pcolor="blue">Ocean</button>
+              <button class="seg-btn" data-pcolor="dark">Slate</button>
+            </div>
+          </div>
+          <div class="settings-row">
+            <span>Stud Grid Lines</span>
+            <button class="btn" id="btnToggleGrid">Visible</button>
+          </div>
+          <div class="settings-row">
+            <span>Controls Guide</span>
+            <span style="font-size: 12px; color: var(--text-muted); text-align: right;">
+              Click place/act · Drag orbit · Right-drag pan · Scroll zoom · R rotate · Alt+Click erase
+            </span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <script type="module">
+      import * as THREE from 'three';
+      import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+      import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+      import * as BufferGeometryUtils from 'three/addons/utils/BufferGeometryUtils.js';
+
+      // =========================================================================
+      // Constants & Catalogs
+      // =========================================================================
+      const STUD_SIZE = 1.0;
+      const PLATE_HEIGHT = 0.4;
+      const BRICK_HEIGHT = PLATE_HEIGHT * 3;
+      const STUD_RADIUS = 0.3;
+      const STUD_HEIGHT = 0.21;
+      const SEAM_GAP = 0.016;
+      const STORAGE_KEY = 'brickstudio3d_autosave_v1';
+
+      const BRICK_CATEGORIES = [
+        { id: 'bricks', label: 'Bricks' },
+        { id: 'plates', label: 'Plates' },
+        { id: 'tiles', label: 'Tiles' },
+        { id: 'slopes', label: 'Slopes' },
+        { id: 'special', label: 'Round & Special' },
+      ];
+
+      const BRICK_CATALOG = [
+        // Bricks (3 plates tall)
+        { id: 'brick_1x1', name: '1×1 Brick', category: 'bricks', w: 1, d: 1, h: 3, shape: 'block', studs: true },
+        { id: 'brick_1x2', name: '1×2 Brick', category: 'bricks', w: 1, d: 2, h: 3, shape: 'block', studs: true },
+        { id: 'brick_1x3', name: '1×3 Brick', category: 'bricks', w: 1, d: 3, h: 3, shape: 'block', studs: true },
+        { id: 'brick_1x4', name: '1×4 Brick', category: 'bricks', w: 1, d: 4, h: 3, shape: 'block', studs: true },
+        { id: 'brick_2x2', name: '2×2 Brick', category: 'bricks', w: 2, d: 2, h: 3, shape: 'block', studs: true },
+        { id: 'brick_2x3', name: '2×3 Brick', category: 'bricks', w: 2, d: 3, h: 3, shape: 'block', studs: true },
+        { id: 'brick_2x4', name: '2×4 Brick', category: 'bricks', w: 2, d: 4, h: 3, shape: 'block', studs: true },
+        { id: 'brick_2x6', name: '2×6 Brick', category: 'bricks', w: 2, d: 6, h: 3, shape: 'block', studs: true },
+
+        // Plates (1 plate tall)
+        { id: 'plate_1x1', name: '1×1 Plate', category: 'plates', w: 1, d: 1, h: 1, shape: 'block', studs: true },
+        { id: 'plate_1x2', name: '1×2 Plate', category: 'plates', w: 1, d: 2, h: 1, shape: 'block', studs: true },
+        { id: 'plate_1x4', name: '1×4 Plate', category: 'plates', w: 1, d: 4, h: 1, shape: 'block', studs: true },
+        { id: 'plate_2x2', name: '2×2 Plate', category: 'plates', w: 2, d: 2, h: 1, shape: 'block', studs: true },
+        { id: 'plate_2x4', name: '2×4 Plate', category: 'plates', w: 2, d: 4, h: 1, shape: 'block', studs: true },
+        { id: 'plate_4x4', name: '4×4 Plate', category: 'plates', w: 4, d: 4, h: 1, shape: 'block', studs: true },
+
+        // Tiles (1 plate tall, studless)
+        { id: 'tile_1x1', name: '1×1 Tile', category: 'tiles', w: 1, d: 1, h: 1, shape: 'block', studs: false },
+        { id: 'tile_1x2', name: '1×2 Tile', category: 'tiles', w: 1, d: 2, h: 1, shape: 'block', studs: false },
+        { id: 'tile_1x4', name: '1×4 Tile', category: 'tiles', w: 1, d: 4, h: 1, shape: 'block', studs: false },
+        { id: 'tile_2x2', name: '2×2 Tile', category: 'tiles', w: 2, d: 2, h: 1, shape: 'block', studs: false },
+
+        // Slopes
+        { id: 'slope_1x2', name: '1×2 Slope 45°', category: 'slopes', w: 1, d: 2, h: 3, shape: 'slope', studs: true },
+        { id: 'slope_2x2', name: '2×2 Slope 45°', category: 'slopes', w: 2, d: 2, h: 3, shape: 'slope', studs: true },
+        { id: 'slope_2x3', name: '2×3 Slope 33°', category: 'slopes', w: 2, d: 3, h: 3, shape: 'slope', studs: true },
+        { id: 'slope_inv_1x2', name: '1×2 Inv. Slope', category: 'slopes', w: 1, d: 2, h: 3, shape: 'inv_slope', studs: true },
+        { id: 'slope_corner_2x2', name: '2×2 Corner Slope', category: 'slopes', w: 2, d: 2, h: 3, shape: 'corner_slope', studs: true },
+
+        // Round & Specialty
+        { id: 'round_1x1', name: '1×1 Round', category: 'special', w: 1, d: 1, h: 3, shape: 'cylinder', studs: true },
+        { id: 'round_plate_1x1', name: '1×1 Round Plate', category: 'special', w: 1, d: 1, h: 1, shape: 'cylinder', studs: true },
+        { id: 'round_2x2', name: '2×2 Round', category: 'special', w: 2, d: 2, h: 3, shape: 'cylinder', studs: true },
+        { id: 'cone_1x1', name: '1×1 Cone', category: 'special', w: 1, d: 1, h: 3, shape: 'cone', studs: true },
+        { id: 'arch_1x4', name: '1×4 Arch', category: 'special', w: 1, d: 4, h: 3, shape: 'arch', studs: true },
+        { id: 'window_1x2x2', name: '1×2×2 Window', category: 'special', w: 1, d: 2, h: 6, shape: 'window', studs: true },
+        { id: 'wheel_1x2', name: '1×2 Wheel', category: 'special', w: 1, d: 2, h: 2, shape: 'wheel', studs: true },
+      ];
+
+      const BRICK_MAP = new Map(BRICK_CATALOG.map((b) => [b.id, b]));
+
+      const COLOR_PALETTE = [
+        // Classic Solids
+        { id: 'red', name: 'Bright Red', hex: '#d01012', type: 'solid' },
+        { id: 'orange', name: 'Bright Orange', hex: '#fe8a18', type: 'solid' },
+        { id: 'yellow', name: 'Bright Yellow', hex: '#f5cd2f', type: 'solid' },
+        { id: 'lime', name: 'Lime Green', hex: '#a4bd47', type: 'solid' },
+        { id: 'green', name: 'Bright Green', hex: '#237841', type: 'solid' },
+        { id: 'azure', name: 'Dark Azure', hex: '#078bc9', type: 'solid' },
+        { id: 'blue', name: 'Bright Blue', hex: '#0055bf', type: 'solid' },
+        { id: 'lavender', name: 'Lavender', hex: '#ac78ba', type: 'solid' },
+
+        { id: 'white', name: 'Pure White', hex: '#f4f4f4', type: 'solid' },
+        { id: 'lbg', name: 'Light Gray', hex: '#a0a5a9', type: 'solid' },
+        { id: 'dbg', name: 'Dark Gray', hex: '#6c6e68', type: 'solid' },
+        { id: 'black', name: 'Jet Black', hex: '#1b2026', type: 'solid' },
+        { id: 'tan', name: 'Warm Tan', hex: '#e4cd9e', type: 'solid' },
+        { id: 'brown', name: 'Reddish Brown', hex: '#582a12', type: 'solid' },
+        { id: 'pink', name: 'Bright Pink', hex: '#e4adc8', type: 'solid' },
+        { id: 'sand_green', name: 'Sand Green', hex: '#708e7c', type: 'solid' },
+
+        // Translucent Glass & Metals
+        { id: 'trans_clear', name: 'Trans-Clear', hex: '#e8f4fc', type: 'trans' },
+        { id: 'trans_blue', name: 'Trans-Light Blue', hex: '#72c8f7', type: 'trans' },
+        { id: 'trans_red', name: 'Trans-Red', hex: '#c91a09', type: 'trans' },
+        { id: 'trans_amber', name: 'Trans-Amber', hex: '#f59e0b', type: 'trans' },
+        { id: 'trans_green', name: 'Trans-Neon Green', hex: '#84cc16', type: 'trans' },
+        { id: 'gold', name: 'Pearl Gold', hex: '#c89b3c', type: 'metal' },
+        { id: 'silver', name: 'Metallic Silver', hex: '#9ca3af', type: 'metal' },
+        { id: 'copper', name: 'Copper', hex: '#b87333', type: 'metal' },
+      ];
+
+      const COLOR_MAP = new Map(COLOR_PALETTE.map((c) => [c.id, c]));
+
+      const BASEPLATE_COLORS = {
+        gray: { name: 'Studio Gray', hex: '#9fa4a8' },
+        green: { name: 'Meadow Green', hex: '#4c8c4a' },
+        sand: { name: 'Desert Sand', hex: '#d8c394' },
+        blue: { name: 'Ocean Blue', hex: '#2872b0' },
+        dark: { name: 'Dark Slate', hex: '#383d46' },
+      };
+
+      // =========================================================================
+      // Synthesized Web Audio SFX (Zero external files)
+      // =========================================================================
+      class SoundEngine {
+        constructor() {
+          this.ctx = null;
+          this.enabled = true;
+        }
+
+        ensureCtx() {
+          if (!this.enabled) return null;
+          if (!this.ctx) {
+            const AudioCtx = window.AudioContext || window.webkitAudioContext;
+            if (!AudioCtx) return null;
+            this.ctx = new AudioCtx();
+          }
+          if (this.ctx.state === 'suspended') {
+            this.ctx.resume().catch(() => {});
+          }
+          return this.ctx;
+        }
+
+        playSnap(pitchFactor = 1.0) {
+          const ctx = this.ensureCtx();
+          if (!ctx) return;
+          const now = ctx.currentTime;
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = 'triangle';
+          osc.frequency.setValueAtTime(520 * pitchFactor, now);
+          osc.frequency.exponentialRampToValueAtTime(160 * pitchFactor, now + 0.045);
+
+          gain.gain.setValueAtTime(0.14, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.055);
+
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start(now);
+          osc.stop(now + 0.06);
+        }
+
+        playPop() {
+          const ctx = this.ensureCtx();
+          if (!ctx) return;
+          const now = ctx.currentTime;
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(340, now);
+          osc.frequency.exponentialRampToValueAtTime(110, now + 0.06);
+
+          gain.gain.setValueAtTime(0.1, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.065);
+
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start(now);
+          osc.stop(now + 0.07);
+        }
+      }
+
+      const sfx = new SoundEngine();
+
+      // =========================================================================
+      // Software WebGL Detection & Three.js Renderer Setup
+      // =========================================================================
+      const isSoftwareGl = (() => {
+        try {
+          const canvas = document.createElement('canvas');
+          const gl = canvas.getContext('webgl2') || canvas.getContext('webgl');
+          if (!gl) return true;
+          const ext = gl.getExtension('WEBGL_debug_renderer_info');
+          const param = ext ? ext.UNMASKED_RENDERER_WEBGL : gl.RENDERER;
+          const gpu = String(gl.getParameter(param) || '');
+          gl.getExtension('WEBGL_lose_context')?.loseContext();
+          return /SwiftShader|llvmpipe|softpipe|Software|Basic Render/i.test(gpu);
+        } catch {
+          return true;
+        }
+      })();
+
+      const viewportEl = document.getElementById('viewport');
+      let renderer;
+      try {
+        renderer = new THREE.WebGLRenderer({
+          antialias: !isSoftwareGl,
+          powerPreference: 'high-performance',
+        });
+      } catch {
+        document.getElementById('webglFallback').classList.add('visible');
+        throw new Error('WebGL initialization failed');
+      }
+
+      renderer.outputColorSpace = THREE.SRGBColorSpace;
+      renderer.toneMapping = THREE.ACESFilmicToneMapping;
+      renderer.toneMappingExposure = 1.08;
+      renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio, 2));
+      renderer.setSize(viewportEl.clientWidth, viewportEl.clientHeight);
+      renderer.shadowMap.enabled = !isSoftwareGl;
+      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+      viewportEl.appendChild(renderer.domElement);
+
+      renderer.domElement.addEventListener('webglcontextlost', (e) => {
+        e.preventDefault();
+        document.getElementById('webglFallback').classList.add('visible');
+      });
+      renderer.domElement.addEventListener('webglcontextrestored', () => {
+        document.getElementById('webglFallback').classList.remove('visible');
+        requestRender();
+      });
+
+      // Scene & Environment
+      const scene = new THREE.Scene();
+      const lightBgColor = new THREE.Color('#eef0f4');
+      const darkBgColor = new THREE.Color('#12151c');
+      scene.background = lightBgColor.clone();
+      scene.fog = new THREE.FogExp2(lightBgColor.getHex(), 0.011);
+
+      const pmremGenerator = new THREE.PMREMGenerator(renderer);
+      scene.environment = pmremGenerator.fromScene(new RoomEnvironment(), 0.04).texture;
+      pmremGenerator.dispose();
+
+      // Camera & OrbitControls
+      const camera = new THREE.PerspectiveCamera(
+        42,
+        viewportEl.clientWidth / viewportEl.clientHeight,
+        0.1,
+        250
+      );
+      camera.position.set(17, 14, 19);
+
+      const controls = new OrbitControls(camera, renderer.domElement);
+      controls.enableDamping = !isSoftwareGl;
+      controls.dampingFactor = 0.07;
+      controls.minDistance = 5;
+      controls.maxDistance = 68;
+      controls.maxPolarAngle = Math.PI * 0.485;
+      controls.target.set(0, 1.4, 0);
+      controls.update();
+
+      // 3-Point Warm/Cool Studio Lighting
+      const hemiLight = new THREE.HemisphereLight(0xdfeaff, 0x9c8e7c, 0.72);
+      scene.add(hemiLight);
+
+      const keyLight = new THREE.DirectionalLight(0xfff4e6, 1.85);
+      keyLight.position.set(18, 28, 16);
+      keyLight.castShadow = !isSoftwareGl;
+      keyLight.shadow.mapSize.width = 2048;
+      keyLight.shadow.mapSize.height = 2048;
+      const dShadow = 22;
+      keyLight.shadow.camera.left = -dShadow;
+      keyLight.shadow.camera.right = dShadow;
+      keyLight.shadow.camera.top = dShadow;
+      keyLight.shadow.camera.bottom = -dShadow;
+      keyLight.shadow.camera.near = 2;
+      keyLight.shadow.camera.far = 75;
+      keyLight.shadow.bias = -0.0005;
+      keyLight.shadow.normalBias = 0.025;
+      scene.add(keyLight);
+
+      const rimLight = new THREE.DirectionalLight(0xcbe0ff, 0.75);
+      rimLight.position.set(-18, 14, -18);
+      scene.add(rimLight);
+
+      // Studio Ground Cyclorama + Contact Shadow
+      const studioFloor = new THREE.Mesh(
+        new THREE.PlaneGeometry(240, 240),
+        new THREE.MeshStandardMaterial({
+          color: 0xe6e9ef,
+          roughness: 0.92,
+          metalness: 0.0,
+        })
+      );
+      studioFloor.rotation.x = -Math.PI / 2;
+      studioFloor.position.y = -0.34;
+      studioFloor.receiveShadow = !isSoftwareGl;
+      scene.add(studioFloor);
+
+      // =========================================================================
+      // Procedural Materials & Geometry Cache
+      // =========================================================================
+      const materialCache = new Map();
+
+      function getBrickMaterial(colorId) {
+        if (materialCache.has(colorId)) return materialCache.get(colorId);
+        const def = COLOR_MAP.get(colorId) || COLOR_PALETTE[0];
+        let mat;
+        if (def.type === 'trans') {
+          mat = new THREE.MeshPhysicalMaterial({
+            color: new THREE.Color(def.hex),
+            roughness: 0.08,
+            metalness: 0.0,
+            transmission: isSoftwareGl ? 0 : 0.72,
+            transparent: true,
+            opacity: isSoftwareGl ? 0.52 : 0.88,
+            ior: 1.52,
+            thickness: 0.6,
+            clearcoat: 1.0,
+            clearcoatRoughness: 0.05,
+            depthWrite: false,
+          });
+        } else if (def.type === 'metal') {
+          mat = new THREE.MeshPhysicalMaterial({
+            color: new THREE.Color(def.hex),
+            roughness: 0.24,
+            metalness: 0.88,
+            clearcoat: 0.35,
+            clearcoatRoughness: 0.2,
+          });
+        } else {
+          // Authentic glossy ABS plastic
+          mat = new THREE.MeshPhysicalMaterial({
+            color: new THREE.Color(def.hex),
+            roughness: 0.22,
+            metalness: 0.0,
+            clearcoat: 0.55,
+            clearcoatRoughness: 0.14,
+          });
+        }
+        materialCache.set(colorId, mat);
+        return mat;
+      }
+
+      const glassPaneMaterial = new THREE.MeshPhysicalMaterial({
+        color: 0xdaf0ff,
+        roughness: 0.05,
+        metalness: 0.0,
+        transparent: true,
+        opacity: 0.42,
+        clearcoat: 1.0,
+        depthWrite: false,
+      });
+
+      const tireMaterial = new THREE.MeshStandardMaterial({
+        color: 0x1b1e23,
+        roughness: 0.85,
+        metalness: 0.05,
+      });
+
+      const rimMaterial = new THREE.MeshStandardMaterial({
+        color: 0xd1d5db,
+        roughness: 0.25,
+        metalness: 0.85,
+      });
+
+      // Geometry builders (cached per part ID, bottom-center pivot at y=0)
+      const geometryCache = new Map();
+
+      function createStudsGeometry(w, d, yBase, filterFn = null) {
+        const parts = [];
+        const studCyl = new THREE.CylinderGeometry(STUD_RADIUS, STUD_RADIUS, STUD_HEIGHT, 18);
+        studCyl.translate(0, STUD_HEIGHT / 2, 0);
+        const capRing = new THREE.CylinderGeometry(STUD_RADIUS * 0.86, STUD_RADIUS, 0.025, 18);
+        capRing.translate(0, STUD_HEIGHT + 0.0125, 0);
+        const singleStud = BufferGeometryUtils.mergeGeometries([studCyl, capRing]);
+
+        for (let ix = 0; ix < w; ix++) {
+          for (let iz = 0; iz < d; iz++) {
+            if (filterFn && !filterFn(ix, iz)) continue;
+            const g = singleStud.clone();
+            const sx = (ix - (w - 1) / 2) * STUD_SIZE;
+            const sz = (iz - (d - 1) / 2) * STUD_SIZE;
+            g.translate(sx, yBase, sz);
+            parts.push(g);
+          }
+        }
+        studCyl.dispose();
+        capRing.dispose();
+        singleStud.dispose();
+        return parts;
+      }
+
+      function createBeveledBoxGeo(width, height, depth) {
+        const bevel = 0.022;
+        const hw = Math.max(0.05, width / 2 - bevel);
+        const hd = Math.max(0.05, depth / 2 - bevel);
+        const shape = new THREE.Shape();
+        shape.moveTo(-hw, -hd);
+        shape.lineTo(hw, -hd);
+        shape.lineTo(hw, hd);
+        shape.lineTo(-hw, hd);
+        shape.closePath();
+
+        const extrudeLen = Math.max(0.04, height - bevel * 2);
+        const geo = new THREE.ExtrudeGeometry(shape, {
+          depth: extrudeLen,
+          bevelEnabled: true,
+          bevelThickness: bevel,
+          bevelSize: bevel,
+          bevelSegments: 2,
+          curveSegments: 4,
+        });
+        // Rotate so extrusion goes +Y and bottom sits cleanly at y = 0
+        geo.rotateX(-Math.PI / 2);
+        geo.translate(0, bevel, 0);
+        return geo;
+      }
+
+      function mergeGeometriesSafe(geos) {
+        const normalized = geos.map((g) => {
+          const nonIdx = g.index ? g.toNonIndexed() : g.clone();
+          if (!nonIdx.attributes.normal) nonIdx.computeVertexNormals();
+          if (!nonIdx.attributes.uv) {
+            const count = nonIdx.attributes.position.count;
+            nonIdx.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(count * 2), 2));
+          }
+          // Keep only position, normal, uv for uniform merging
+          for (const attr of Object.keys(nonIdx.attributes)) {
+            if (attr !== 'position' && attr !== 'normal' && attr !== 'uv') {
+              nonIdx.deleteAttribute(attr);
+            }
+          }
+          return nonIdx;
+        });
+        const merged = BufferGeometryUtils.mergeGeometries(normalized, false);
+        normalized.forEach((g) => g.dispose());
+        return merged;
+      }
+
+      function getBrickGeometries(partId) {
+        if (geometryCache.has(partId)) return geometryCache.get(partId);
+        const def = BRICK_MAP.get(partId);
+        const bw = def.w * STUD_SIZE - SEAM_GAP * 2;
+        const bd = def.d * STUD_SIZE - SEAM_GAP * 2;
+        const bh = def.h * PLATE_HEIGHT;
+
+        let mainGeo = null;
+        let extraParts = [];
+
+        if (def.shape === 'block') {
+          const geos = [createBeveledBoxGeo(bw, bh, bd)];
+          if (def.studs) {
+            geos.push(...createStudsGeometry(def.w, def.d, bh));
+          }
+          mainGeo = mergeGeometriesSafe(geos);
+          geos.forEach((g) => g.dispose());
+        } else if (def.shape === 'cylinder') {
+          const radius = (Math.min(def.w, def.d) * STUD_SIZE) / 2 - SEAM_GAP;
+          const body = new THREE.CylinderGeometry(radius, radius, bh, 28);
+          body.translate(0, bh / 2, 0);
+          const geos = [body];
+          if (def.studs) {
+            geos.push(...createStudsGeometry(def.w, def.d, bh));
+          }
+          mainGeo = mergeGeometriesSafe(geos);
+          geos.forEach((g) => g.dispose());
+        } else if (def.shape === 'cone') {
+          const rBottom = STUD_SIZE / 2 - SEAM_GAP;
+          const rTop = STUD_RADIUS + 0.04;
+          const body = new THREE.CylinderGeometry(rTop, rBottom, bh, 24);
+          body.translate(0, bh / 2, 0);
+          const geos = [body, ...createStudsGeometry(1, 1, bh)];
+          mainGeo = mergeGeometriesSafe(geos);
+          geos.forEach((g) => g.dispose());
+        } else if (def.shape === 'slope') {
+          const lipH = 0.24;
+          const topFlat = STUD_SIZE - SEAM_GAP;
+          const zBack = -bd / 2;
+          const zFront = bd / 2;
+          const shape = new THREE.Shape();
+          shape.moveTo(zBack, 0);
+          shape.lineTo(zFront, 0);
+          shape.lineTo(zFront, lipH);
+          shape.lineTo(zBack + topFlat, bh);
+          shape.lineTo(zBack, bh);
+          shape.closePath();
+
+          const geo = new THREE.ExtrudeGeometry(shape, { depth: bw, bevelEnabled: false });
+          geo.rotateY(-Math.PI / 2);
+          geo.translate(bw / 2, 0, 0);
+
+          const geos = [geo, ...createStudsGeometry(def.w, def.d, bh, (_ix, iz) => iz === 0)];
+          mainGeo = mergeGeometriesSafe(geos);
+          geos.forEach((g) => g.dispose());
+        } else if (def.shape === 'inv_slope') {
+          const lipH = 0.24;
+          const zBack = -bd / 2;
+          const zFront = bd / 2;
+          const botFlat = STUD_SIZE - SEAM_GAP;
+          const shape = new THREE.Shape();
+          shape.moveTo(zBack, 0);
+          shape.lineTo(zBack + botFlat, 0);
+          shape.lineTo(zFront, bh - lipH);
+          shape.lineTo(zFront, bh);
+          shape.lineTo(zBack, bh);
+          shape.closePath();
+
+          const geo = new THREE.ExtrudeGeometry(shape, { depth: bw, bevelEnabled: false });
+          geo.rotateY(-Math.PI / 2);
+          geo.translate(bw / 2, 0, 0);
+
+          const geos = [geo, ...createStudsGeometry(def.w, def.d, bh)];
+          mainGeo = mergeGeometriesSafe(geos);
+          geos.forEach((g) => g.dispose());
+        } else if (def.shape === 'corner_slope') {
+          const basePlate = createBeveledBoxGeo(bw, 0.22, bd);
+          const topBlock = createBeveledBoxGeo(STUD_SIZE - SEAM_GAP, bh, STUD_SIZE - SEAM_GAP);
+          topBlock.translate(-STUD_SIZE / 2, 0, -STUD_SIZE / 2);
+
+          const lip = 0.22;
+          const x0 = -bw / 2;
+          const x1 = x0 + (STUD_SIZE - SEAM_GAP);
+          const x2 = bw / 2;
+          const z0 = -bd / 2;
+          const z1 = z0 + (STUD_SIZE - SEAM_GAP);
+          const z2 = bd / 2;
+
+          const wedge = new THREE.BufferGeometry();
+          const verts = new Float32Array([
+            // Slope +Z face (outward normal +Y, +Z)
+            x0, bh, z1,  x2, lip, z2,  x1, bh, z1,
+            x0, bh, z1,  x0, lip, z2,  x2, lip, z2,
+            // Slope +X face (outward normal +X, +Y)
+            x1, bh, z0,  x2, lip, z2,  x2, lip, z0,
+            x1, bh, z0,  x1, bh, z1,  x2, lip, z2,
+            // Side -X triangle (outward normal -X)
+            x0, lip, z1,  x0, lip, z2,  x0, bh, z1,
+            // Side -Z triangle (outward normal -Z)
+            x1, lip, z0,  x1, bh, z0,  x2, lip, z0,
+          ]);
+          wedge.setAttribute('position', new THREE.BufferAttribute(verts, 3));
+          wedge.computeVertexNormals();
+
+          const allGeos = [
+            basePlate,
+            topBlock,
+            wedge,
+            ...createStudsGeometry(2, 2, bh, (ix, iz) => ix === 0 && iz === 0),
+          ];
+          mainGeo = mergeGeometriesSafe(allGeos);
+          allGeos.forEach((g) => g.dispose());
+        } else if (def.shape === 'arch') {
+          const pillarW = 0.72;
+          const archR = bd / 2 - pillarW;
+          const shape = new THREE.Shape();
+          shape.moveTo(-bd / 2, 0);
+          shape.lineTo(-bd / 2 + pillarW, 0);
+          shape.absarc(0, 0.12, archR, Math.PI, 0, true);
+          shape.lineTo(bd / 2 - pillarW, 0);
+          shape.lineTo(bd / 2, 0);
+          shape.lineTo(bd / 2, bh);
+          shape.lineTo(-bd / 2, bh);
+          shape.closePath();
+
+          const geo = new THREE.ExtrudeGeometry(shape, { depth: bw, bevelEnabled: false });
+          geo.rotateY(-Math.PI / 2);
+          geo.translate(bw / 2, 0, 0);
+          const geos = [geo, ...createStudsGeometry(def.w, def.d, bh)];
+          mainGeo = mergeGeometriesSafe(geos);
+          geos.forEach((g) => g.dispose());
+        } else if (def.shape === 'window') {
+          const frameThick = 0.24;
+          const sill = createBeveledBoxGeo(bw, 0.28, bd);
+          const lintel = createBeveledBoxGeo(bw, 0.28, bd);
+          lintel.translate(0, bh - 0.28, 0);
+          const postL = createBeveledBoxGeo(bw, bh - 0.56, frameThick);
+          postL.translate(0, 0.28, -bd / 2 + frameThick / 2);
+          const postR = createBeveledBoxGeo(bw, bh - 0.56, frameThick);
+          postR.translate(0, 0.28, bd / 2 - frameThick / 2);
+
+          const geos = [sill, lintel, postL, postR, ...createStudsGeometry(def.w, def.d, bh)];
+          mainGeo = mergeGeometriesSafe(geos);
+          geos.forEach((g) => g.dispose());
+
+          const pane = new THREE.BoxGeometry(0.12, bh - 0.52, bd - frameThick * 1.8);
+          pane.translate(0, bh / 2, 0);
+          extraParts.push({ geometry: pane, material: glassPaneMaterial });
+        } else if (def.shape === 'wheel') {
+          const axleBlock = createBeveledBoxGeo(bw * 0.72, bh, bd * 0.65);
+          axleBlock.translate(0, 0.12, 0);
+          const geos = [axleBlock, ...createStudsGeometry(def.w, def.d, bh + 0.12)];
+          mainGeo = mergeGeometriesSafe(geos);
+          geos.forEach((g) => g.dispose());
+
+          const tireGeoL = new THREE.CylinderGeometry(0.56, 0.56, 0.38, 24);
+          tireGeoL.rotateX(Math.PI / 2);
+          tireGeoL.translate(0, 0.56, -bd / 2 + 0.22);
+
+          const tireGeoR = new THREE.CylinderGeometry(0.56, 0.56, 0.38, 24);
+          tireGeoR.rotateX(Math.PI / 2);
+          tireGeoR.translate(0, 0.56, bd / 2 - 0.22);
+
+          const mergedTires = mergeGeometriesSafe([tireGeoL, tireGeoR]);
+          tireGeoL.dispose();
+          tireGeoR.dispose();
+          extraParts.push({ geometry: mergedTires, material: tireMaterial });
+
+          const hubGeoL = new THREE.CylinderGeometry(0.32, 0.32, 0.41, 18);
+          hubGeoL.rotateX(Math.PI / 2);
+          hubGeoL.translate(0, 0.56, -bd / 2 + 0.22);
+
+          const hubGeoR = new THREE.CylinderGeometry(0.32, 0.32, 0.41, 18);
+          hubGeoR.rotateX(Math.PI / 2);
+          hubGeoR.translate(0, 0.56, bd / 2 - 0.22);
+
+          const mergedHubs = mergeGeometriesSafe([hubGeoL, hubGeoR]);
+          hubGeoL.dispose();
+          hubGeoR.dispose();
+          extraParts.push({ geometry: mergedHubs, material: rimMaterial });
+        }
+
+        const hitGeo = new THREE.BoxGeometry(def.w * STUD_SIZE, bh, def.d * STUD_SIZE);
+        hitGeo.translate(0, bh / 2, 0);
+
+        const entry = { mainGeo, extraParts, hitGeo };
+        geometryCache.set(partId, entry);
+        return entry;
+      }
+
+      // =========================================================================
+      // Baseplate, Grid & Mirror Plane Setup
+      // =========================================================================
+      const baseplateGroup = new THREE.Group();
+      scene.add(baseplateGroup);
+
+      const bricksGroup = new THREE.Group();
+      scene.add(bricksGroup);
+
+      let baseplateHitPlane = null;
+      let baseplateStudInstanced = null;
+      let gridHelperLines = null;
+      let mirrorLineMesh = null;
+
+      let state = {
+        plateSize: 20,
+        plateColor: 'gray',
+        showGrid: true,
+        darkTheme: false,
+        tool: 'build',
+        activeCategory: 'bricks',
+        activePartId: 'brick_2x4',
+        activeColorId: 'red',
+        rotation: 0, // 0, 1, 2, 3 (multiples of 90 deg)
+        mirrorX: false,
+        explodeRatio: 0,
+        explodeCurrent: 0,
+        stepLimit: null, // null means show all
+        turntable: false,
+        selectedBrickId: null,
+        dockCollapsed: false,
+      };
+
+      function rebuildBaseplate() {
+        while (baseplateGroup.children.length > 0) {
+          const child = baseplateGroup.children[0];
+          baseplateGroup.remove(child);
+          if (child.geometry) child.geometry.dispose();
+          if (child.material && !Array.isArray(child.material)) child.material.dispose();
+        }
+
+        const size = state.plateSize;
+        const pColor = BASEPLATE_COLORS[state.plateColor]?.hex || '#9fa4a8';
+        const plateMat = new THREE.MeshPhysicalMaterial({
+          color: new THREE.Color(pColor),
+          roughness: 0.32,
+          metalness: 0.0,
+          clearcoat: 0.35,
+          clearcoatRoughness: 0.25,
+        });
+
+        // Baseplate slab
+        const slabGeo = new THREE.BoxGeometry(size * STUD_SIZE, 0.32, size * STUD_SIZE);
+        const slab = new THREE.Mesh(slabGeo, plateMat);
+        slab.position.y = -0.16;
+        slab.receiveShadow = !isSoftwareGl;
+        slab.castShadow = !isSoftwareGl;
+        baseplateGroup.add(slab);
+
+        // Instanced studs (1 draw call for up to 1024 studs!)
+        const studGeo = new THREE.CylinderGeometry(STUD_RADIUS, STUD_RADIUS, STUD_HEIGHT, 14);
+        studGeo.translate(0, STUD_HEIGHT / 2, 0);
+        const totalStuds = size * size;
+        baseplateStudInstanced = new THREE.InstancedMesh(studGeo, plateMat, totalStuds);
+        baseplateStudInstanced.receiveShadow = !isSoftwareGl;
+
+        const dummy = new THREE.Object3D();
+        let idx = 0;
+        for (let gx = 0; gx < size; gx++) {
+          for (let gz = 0; gz < size; gz++) {
+            dummy.position.set(
+              (gx - size / 2 + 0.5) * STUD_SIZE,
+              0,
+              (gz - size / 2 + 0.5) * STUD_SIZE
+            );
+            dummy.updateMatrix();
+            baseplateStudInstanced.setMatrixAt(idx++, dummy.matrix);
+          }
+        }
+        baseplateStudInstanced.instanceMatrix.needsUpdate = true;
+        baseplateStudInstanced.computeBoundingSphere();
+        baseplateGroup.add(baseplateStudInstanced);
+
+        // Raycast hit plane at y = 0
+        const hitGeo = new THREE.PlaneGeometry(size * STUD_SIZE, size * STUD_SIZE);
+        hitGeo.rotateX(-Math.PI / 2);
+        baseplateHitPlane = new THREE.Mesh(
+          hitGeo,
+          new THREE.MeshBasicMaterial({ visible: false })
+        );
+        baseplateHitPlane.userData.isBaseplate = true;
+        baseplateGroup.add(baseplateHitPlane);
+
+        // Subtle stud grid overlay lines
+        const gridPts = [];
+        const half = (size * STUD_SIZE) / 2;
+        for (let i = 0; i <= size; i++) {
+          const offset = -half + i * STUD_SIZE;
+          gridPts.push(offset, 0.008, -half, offset, 0.008, half);
+          gridPts.push(-half, 0.008, offset, half, 0.008, offset);
+        }
+        const gridGeo = new THREE.BufferGeometry();
+        gridGeo.setAttribute('position', new THREE.Float32BufferAttribute(gridPts, 3));
+        gridHelperLines = new THREE.LineSegments(
+          gridGeo,
+          new THREE.LineBasicMaterial({
+            color: state.darkTheme ? 0xffffff : 0x0f172a,
+            transparent: true,
+            opacity: state.darkTheme ? 0.14 : 0.1,
+          })
+        );
+        gridHelperLines.visible = state.showGrid;
+        baseplateGroup.add(gridHelperLines);
+
+        // Mirror X symmetry center indicator
+        const mirrorGeo = new THREE.PlaneGeometry(0.08, size * STUD_SIZE + 0.4);
+        mirrorGeo.rotateX(-Math.PI / 2);
+        mirrorLineMesh = new THREE.Mesh(
+          mirrorGeo,
+          new THREE.MeshBasicMaterial({
+            color: 0xd92d20,
+            transparent: true,
+            opacity: 0.55,
+            depthWrite: false,
+          })
+        );
+        mirrorLineMesh.position.y = 0.025;
+        mirrorLineMesh.visible = state.mirrorX;
+        baseplateGroup.add(mirrorLineMesh);
+      }
+
+      // =========================================================================
+      // World Data Model, Occupancy Map & Undo/Redo
+      // =========================================================================
+      let bricks = []; // Ordered list of placed bricks: { id, partId, colorId, gx, gy, gz, rot }
+      const brickObjects = new Map(); // id -> { group, hitMesh, mainMesh, baseY, animY }
+      const occupancy = new Map(); // "x,y,z" -> brickId
+      const undoStack = [];
+      const redoStack = [];
+      let idCounter = 1;
+
+      function getFootprint(partId, rot) {
+        const def = BRICK_MAP.get(partId);
+        return rot % 2 === 0 ? { fw: def.w, fd: def.d, h: def.h } : { fw: def.d, fd: def.w, h: def.h };
+      }
+
+      function gridToWorld(gx, gy, gz, fw, fd) {
+        return {
+          x: (gx + fw / 2 - state.plateSize / 2) * STUD_SIZE,
+          y: gy * PLATE_HEIGHT,
+          z: (gz + fd / 2 - state.plateSize / 2) * STUD_SIZE,
+        };
+      }
+
+      function canPlaceBrick(partId, gx, gy, gz, rot, ignoreId = null) {
+        const { fw, fd, h } = getFootprint(partId, rot);
+        if (gx < 0 || gz < 0 || gy < 0) return false;
+        if (gx + fw > state.plateSize || gz + fd > state.plateSize || gy + h > 72) return false;
+        for (let ix = 0; ix < fw; ix++) {
+          for (let iy = 0; iy < h; iy++) {
+            for (let iz = 0; iz < fd; iz++) {
+              const occ = occupancy.get(`${gx + ix},${gy + iy},${gz + iz}`);
+              if (occ && occ !== ignoreId) return false;
+            }
+          }
+        }
+        return true;
+      }
+
+      function setOccupancy(brick, occupy) {
+        const { fw, fd, h } = getFootprint(brick.partId, brick.rot);
+        for (let ix = 0; ix < fw; ix++) {
+          for (let iy = 0; iy < h; iy++) {
+            for (let iz = 0; iz < fd; iz++) {
+              const key = `${brick.gx + ix},${brick.gy + iy},${brick.gz + iz}`;
+              if (occupy) occupancy.set(key, brick.id);
+              else if (occupancy.get(key) === brick.id) occupancy.delete(key);
+            }
+          }
+        }
+      }
+
+      function spawnBrickMesh(brick, animateDrop = false) {
+        const geos = getBrickGeometries(brick.partId);
+        const { fw, fd } = getFootprint(brick.partId, brick.rot);
+        const pos = gridToWorld(brick.gx, brick.gy, brick.gz, fw, fd);
+
+        const group = new THREE.Group();
+        group.position.set(pos.x, animateDrop ? pos.y + 0.65 : pos.y, pos.z);
+        group.rotation.y = -brick.rot * (Math.PI / 2);
+
+        const mainMesh = new THREE.Mesh(geos.mainGeo, getBrickMaterial(brick.colorId));
+        mainMesh.castShadow = !isSoftwareGl;
+        mainMesh.receiveShadow = !isSoftwareGl;
+        group.add(mainMesh);
+
+        for (const extra of geos.extraParts) {
+          const m = new THREE.Mesh(extra.geometry, extra.material);
+          m.castShadow = !isSoftwareGl;
+          m.receiveShadow = !isSoftwareGl;
+          group.add(m);
+        }
+
+        const hitMesh = new THREE.Mesh(
+          geos.hitGeo,
+          new THREE.MeshBasicMaterial({ visible: false })
+        );
+        hitMesh.userData.brickId = brick.id;
+        group.add(hitMesh);
+
+        bricksGroup.add(group);
+        brickObjects.set(brick.id, {
+          group,
+          hitMesh,
+          mainMesh,
+          baseY: pos.y,
+          animOffset: animateDrop ? 0.65 : 0,
+        });
+      }
+
+      function removeBrickMesh(brickId) {
+        const obj = brickObjects.get(brickId);
+        if (!obj) return;
+        bricksGroup.remove(obj.group);
+        obj.hitMesh.material.dispose();
+        brickObjects.delete(brickId);
+      }
+
+      function rebuildAllBricks() {
+        for (const id of [...brickObjects.keys()]) {
+          removeBrickMesh(id);
+        }
+        occupancy.clear();
+        for (const brick of bricks) {
+          setOccupancy(brick, true);
+          spawnBrickMesh(brick, false);
+        }
+        updateStepSliderRange();
+        applyVisibilityAndExplode();
+        updateStatsUI();
+      }
+
+      function pushHistory() {
+        undoStack.push(
+          JSON.stringify({
+            plateSize: state.plateSize,
+            plateColor: state.plateColor,
+            bricks,
+          })
+        );
+        if (undoStack.length > 80) undoStack.shift();
+        redoStack.length = 0;
+        updateUndoRedoButtons();
+      }
+
+      function restoreSnapshot(jsonStr) {
+        const snap = JSON.parse(jsonStr);
+        const sizeChanged = snap.plateSize !== state.plateSize || snap.plateColor !== state.plateColor;
+        state.plateSize = snap.plateSize;
+        state.plateColor = snap.plateColor;
+        if (sizeChanged) {
+          rebuildBaseplate();
+          syncSettingsUI();
+        }
+        bricks = snap.bricks;
+        state.selectedBrickId = null;
+        state.stepLimit = null;
+        updateSelectionBar();
+        rebuildAllBricks();
+        saveAuto();
+        requestRender();
+      }
+
+      function undo() {
+        if (undoStack.length === 0) return;
+        redoStack.push(
+          JSON.stringify({ plateSize: state.plateSize, plateColor: state.plateColor, bricks })
+        );
+        const prev = undoStack.pop();
+        restoreSnapshot(prev);
+        updateUndoRedoButtons();
+        sfx.playPop();
+      }
+
+      function redo() {
+        if (redoStack.length === 0) return;
+        undoStack.push(
+          JSON.stringify({ plateSize: state.plateSize, plateColor: state.plateColor, bricks })
+        );
+        const next = redoStack.pop();
+        restoreSnapshot(next);
+        updateUndoRedoButtons();
+        sfx.playSnap(1.1);
+      }
+
+      function saveAuto() {
+        try {
+          localStorage.setItem(
+            STORAGE_KEY,
+            JSON.stringify({ plateSize: state.plateSize, plateColor: state.plateColor, bricks })
+          );
+        } catch {
+          // Ignore storage quota errors
+        }
+      }
+
+      // =========================================================================
+      // Ghost Preview & Selection Wireframe
+      // =========================================================================
+      const ghostGroup = new THREE.Group();
+      ghostGroup.visible = false;
+      scene.add(ghostGroup);
+
+      const mirrorGhostGroup = new THREE.Group();
+      mirrorGhostGroup.visible = false;
+      scene.add(mirrorGhostGroup);
+
+      const ghostValidMat = new THREE.MeshPhysicalMaterial({
+        color: 0xd01012,
+        transparent: true,
+        opacity: 0.52,
+        roughness: 0.25,
+        depthWrite: false,
+      });
+
+      const ghostInvalidMat = new THREE.MeshBasicMaterial({
+        color: 0xef4444,
+        transparent: true,
+        opacity: 0.38,
+        wireframe: false,
+        depthWrite: false,
+      });
+
+      let ghostMesh = null;
+      let mirrorGhostMesh = null;
+
+      function updateGhostGeometry() {
+        if (ghostMesh) {
+          ghostGroup.remove(ghostMesh);
+          ghostMesh = null;
+        }
+        if (mirrorGhostMesh) {
+          mirrorGhostGroup.remove(mirrorGhostMesh);
+          mirrorGhostMesh = null;
+        }
+        const geos = getBrickGeometries(state.activePartId);
+        const colorHex = COLOR_MAP.get(state.activeColorId)?.hex || '#d01012';
+        ghostValidMat.color.set(colorHex);
+
+        ghostMesh = new THREE.Mesh(geos.mainGeo, ghostValidMat);
+        ghostGroup.add(ghostMesh);
+
+        mirrorGhostMesh = new THREE.Mesh(geos.mainGeo, ghostValidMat);
+        mirrorGhostGroup.add(mirrorGhostMesh);
+      }
+
+      // Selection highlight wireframe box
+      const selectionOutline = new THREE.LineSegments(
+        new THREE.EdgesGeometry(new THREE.BoxGeometry(1, 1, 1)),
+        new THREE.LineBasicMaterial({ color: 0x2563eb, linewidth: 2 })
+      );
+      selectionOutline.visible = false;
+      scene.add(selectionOutline);
+
+      // Erase hover highlight box
+      const eraseOutline = new THREE.LineSegments(
+        new THREE.EdgesGeometry(new THREE.BoxGeometry(1, 1, 1)),
+        new THREE.LineBasicMaterial({ color: 0xef4444, linewidth: 2 })
+      );
+      eraseOutline.visible = false;
+      scene.add(eraseOutline);
+
+      function updateSelectionHighlight() {
+        const brick = bricks.find((b) => b.id === state.selectedBrickId);
+        if (!brick) {
+          selectionOutline.visible = false;
+          return;
+        }
+        const obj = brickObjects.get(brick.id);
+        const { fw, fd, h } = getFootprint(brick.partId, brick.rot);
+        const yPos = obj ? obj.group.position.y : brick.gy * PLATE_HEIGHT;
+        const pos = gridToWorld(brick.gx, brick.gy, brick.gz, fw, fd);
+
+        selectionOutline.scale.set(fw * STUD_SIZE + 0.06, h * PLATE_HEIGHT + 0.06, fd * STUD_SIZE + 0.06);
+        selectionOutline.position.set(pos.x, yPos + (h * PLATE_HEIGHT) / 2, pos.z);
+        selectionOutline.visible = true;
+      }
+
+      // =========================================================================
+      // Raycasting & Smart Placement Logic
+      // =========================================================================
+      const raycaster = new THREE.Raycaster();
+      const pointerNdc = new THREE.Vector2();
+      let hoverPlacement = null; // { gx, gy, gz, valid, mirror: { gx, gy, gz, valid } | null }
+      let hoveredBrickId = null;
+
+      function computeMirrorCoords(partId, gx, gy, gz, rot) {
+        const { fw } = getFootprint(partId, rot);
+        const mx = state.plateSize - gx - fw;
+        // Mirror rotation for directional parts (slopes)
+        let mRot = rot;
+        if (rot === 1) mRot = 3;
+        else if (rot === 3) mRot = 1;
+        return { gx: mx, gy, gz, rot: mRot };
+      }
+
+      function updateHoverFromPointer(clientX, clientY) {
+        const rect = renderer.domElement.getBoundingClientRect();
+        pointerNdc.x = ((clientX - rect.left) / rect.width) * 2 - 1;
+        pointerNdc.y = -((clientY - rect.top) / rect.height) * 2 + 1;
+        raycaster.setFromCamera(pointerNdc, camera);
+
+        // Gather visible hit meshes
+        const targets = [baseplateHitPlane];
+        for (const brick of bricks) {
+          const obj = brickObjects.get(brick.id);
+          if (obj && obj.group.visible) targets.push(obj.hitMesh);
+        }
+
+        const hits = raycaster.intersectObjects(targets, false);
+        if (hits.length === 0) {
+          hoverPlacement = null;
+          hoveredBrickId = null;
+          ghostGroup.visible = false;
+          mirrorGhostGroup.visible = false;
+          eraseOutline.visible = false;
+          document.getElementById('coordReadout').classList.remove('visible');
+          requestRender();
+          return;
+        }
+
+        const hit = hits[0];
+        if (hit.object.userData.brickId) {
+          hoveredBrickId = hit.object.userData.brickId;
+        } else {
+          hoveredBrickId = null;
+        }
+
+        // Update erase/paint/select visual cues
+        if (state.tool === 'erase' && hoveredBrickId) {
+          const b = bricks.find((x) => x.id === hoveredBrickId);
+          if (b) {
+            const { fw, fd, h } = getFootprint(b.partId, b.rot);
+            const obj = brickObjects.get(b.id);
+            const pos = gridToWorld(b.gx, b.gy, b.gz, fw, fd);
+            eraseOutline.scale.set(fw * STUD_SIZE + 0.05, h * PLATE_HEIGHT + 0.05, fd * STUD_SIZE + 0.05);
+            eraseOutline.position.set(pos.x, obj.group.position.y + (h * PLATE_HEIGHT) / 2, pos.z);
+            eraseOutline.visible = true;
+          }
+        } else {
+          eraseOutline.visible = false;
+        }
+
+        if (state.tool !== 'build') {
+          hoverPlacement = null;
+          ghostGroup.visible = false;
+          mirrorGhostGroup.visible = false;
+          document.getElementById('coordReadout').classList.remove('visible');
+          requestRender();
+          return;
+        }
+
+        // Compute snapped placement grid coordinate
+        const { fw, fd, h } = getFootprint(state.activePartId, state.rotation);
+        let gx = 0;
+        let gy = 0;
+        let gz = 0;
+
+        if (hit.object.userData.isBaseplate) {
+          gx = Math.round(hit.point.x / STUD_SIZE + state.plateSize / 2 - fw / 2);
+          gz = Math.round(hit.point.z / STUD_SIZE + state.plateSize / 2 - fd / 2);
+          gy = 0;
+        } else {
+          const hitBrick = bricks.find((b) => b.id === hit.object.userData.brickId);
+          // Transform face normal into world space
+          const n = hit.face.normal.clone().transformDirection(hit.object.matrixWorld);
+          if (n.y > 0.5) {
+            gy = hitBrick.gy + getFootprint(hitBrick.partId, hitBrick.rot).h;
+            gx = Math.round(hit.point.x / STUD_SIZE + state.plateSize / 2 - fw / 2);
+            gz = Math.round(hit.point.z / STUD_SIZE + state.plateSize / 2 - fd / 2);
+          } else if (n.y < -0.5) {
+            gy = Math.max(0, hitBrick.gy - h);
+            gx = Math.round(hit.point.x / STUD_SIZE + state.plateSize / 2 - fw / 2);
+            gz = Math.round(hit.point.z / STUD_SIZE + state.plateSize / 2 - fd / 2);
+          } else if (Math.abs(n.x) > 0.5) {
+            const pOut = hit.point.clone().addScaledVector(n, 0.05);
+            const cellX = Math.floor(pOut.x / STUD_SIZE + state.plateSize / 2);
+            gx = n.x > 0 ? cellX : cellX - fw + 1;
+            gz = Math.round(hit.point.z / STUD_SIZE + state.plateSize / 2 - fd / 2);
+            gy = h >= 3 ? hitBrick.gy : Math.max(0, Math.floor(hit.point.y / PLATE_HEIGHT));
+          } else {
+            const pOut = hit.point.clone().addScaledVector(n, 0.05);
+            const cellZ = Math.floor(pOut.z / STUD_SIZE + state.plateSize / 2);
+            gz = n.z > 0 ? cellZ : cellZ - fd + 1;
+            gx = Math.round(hit.point.x / STUD_SIZE + state.plateSize / 2 - fw / 2);
+            gy = h >= 3 ? hitBrick.gy : Math.max(0, Math.floor(hit.point.y / PLATE_HEIGHT));
+          }
+        }
+
+        // Clamp within baseplate bounds for smooth edge sliding
+        gx = Math.max(0, Math.min(state.plateSize - fw, gx));
+        gz = Math.max(0, Math.min(state.plateSize - fd, gz));
+
+        const valid = canPlaceBrick(state.activePartId, gx, gy, gz, state.rotation);
+        const worldPos = gridToWorld(gx, gy, gz, fw, fd);
+        const explodeY = gy * state.explodeCurrent * 0.45;
+
+        ghostGroup.position.set(worldPos.x, worldPos.y + explodeY, worldPos.z);
+        ghostGroup.rotation.y = -state.rotation * (Math.PI / 2);
+        ghostMesh.material = valid ? ghostValidMat : ghostInvalidMat;
+        ghostGroup.visible = true;
+
+        let mirrorInfo = null;
+        if (state.mirrorX) {
+          const mc = computeMirrorCoords(state.activePartId, gx, gy, gz, state.rotation);
+          const sameFootprint = mc.gx === gx && mc.gz === gz;
+          if (!sameFootprint) {
+            const mValid = canPlaceBrick(state.activePartId, mc.gx, mc.gy, mc.gz, mc.rot);
+            const mWorld = gridToWorld(mc.gx, mc.gy, mc.gz, fw, fd);
+            mirrorGhostGroup.position.set(mWorld.x, mWorld.y + explodeY, mWorld.z);
+            mirrorGhostGroup.rotation.y = -mc.rot * (Math.PI / 2);
+            mirrorGhostMesh.material = mValid ? ghostValidMat : ghostInvalidMat;
+            mirrorGhostGroup.visible = true;
+            mirrorInfo = { ...mc, valid: mValid };
+          } else {
+            mirrorGhostGroup.visible = false;
+          }
+        } else {
+          mirrorGhostGroup.visible = false;
+        }
+
+        hoverPlacement = { gx, gy, gz, valid, mirror: mirrorInfo };
+
+        const coordEl = document.getElementById('coordReadout');
+        coordEl.textContent = `X ${gx} · Y ${gy} · Z ${gz}`;
+        coordEl.classList.add('visible');
+
+        requestRender();
+      }
+
+      // =========================================================================
+      // Editor Actions
+      // =========================================================================
+      function placeBrick(partId, colorId, gx, gy, gz, rot, animate = true) {
+        if (!canPlaceBrick(partId, gx, gy, gz, rot)) return null;
+        const brick = {
+          id: `b_${idCounter++}`,
+          partId,
+          colorId,
+          gx,
+          gy,
+          gz,
+          rot,
+        };
+        bricks.push(brick);
+        setOccupancy(brick, true);
+        spawnBrickMesh(brick, animate);
+        return brick;
+      }
+
+      function handleCanvasClick(event) {
+        updateHoverFromPointer(event.clientX, event.clientY);
+
+        // Quick Alt+Click erase shortcut in any mode
+        if (event.altKey && hoveredBrickId) {
+          eraseBrickById(hoveredBrickId);
+          return;
+        }
+
+        if (state.tool === 'build') {
+          if (!hoverPlacement || !hoverPlacement.valid) return;
+          pushHistory();
+          // Exit step replay if placing new brick
+          if (state.stepLimit !== null) state.stepLimit = null;
+
+          placeBrick(
+            state.activePartId,
+            state.activeColorId,
+            hoverPlacement.gx,
+            hoverPlacement.gy,
+            hoverPlacement.gz,
+            state.rotation,
+            true
+          );
+
+          if (hoverPlacement.mirror && hoverPlacement.mirror.valid) {
+            placeBrick(
+              state.activePartId,
+              state.activeColorId,
+              hoverPlacement.mirror.gx,
+              hoverPlacement.mirror.gy,
+              hoverPlacement.mirror.gz,
+              hoverPlacement.mirror.rot,
+              true
+            );
+          }
+
+          sfx.playSnap(0.95 + Math.random() * 0.14);
+          updateStepSliderRange();
+          applyVisibilityAndExplode();
+          updateStatsUI();
+          saveAuto();
+          updateHoverFromPointer(event.clientX, event.clientY);
+          startAnimationLoop();
+        } else if (state.tool === 'erase') {
+          if (hoveredBrickId) eraseBrickById(hoveredBrickId);
+        } else if (state.tool === 'paint') {
+          if (!hoveredBrickId) return;
+          const b = bricks.find((x) => x.id === hoveredBrickId);
+          if (!b || b.colorId === state.activeColorId) return;
+          pushHistory();
+          b.colorId = state.activeColorId;
+          const obj = brickObjects.get(b.id);
+          if (obj) obj.mainMesh.material = getBrickMaterial(b.colorId);
+          sfx.playSnap(1.25);
+          saveAuto();
+          requestRender();
+        } else if (state.tool === 'pick') {
+          if (!hoveredBrickId) return;
+          const b = bricks.find((x) => x.id === hoveredBrickId);
+          if (!b) return;
+          const def = BRICK_MAP.get(b.partId);
+          state.activeCategory = def.category;
+          state.activePartId = b.partId;
+          state.activeColorId = b.colorId;
+          state.rotation = b.rot;
+          setTool('build');
+          renderCategoryTabs();
+          renderBrickRail();
+          renderSwatches();
+          updateGhostGeometry();
+          updateStatsUI();
+          sfx.playSnap(1.4);
+        } else if (state.tool === 'select') {
+          state.selectedBrickId = hoveredBrickId;
+          updateSelectionBar();
+          updateSelectionHighlight();
+          requestRender();
+        }
+      }
+
+      function eraseBrickById(brickId) {
+        const idx = bricks.findIndex((b) => b.id === brickId);
+        if (idx === -1) return;
+        pushHistory();
+        const [removed] = bricks.splice(idx, 1);
+        setOccupancy(removed, false);
+        removeBrickMesh(removed.id);
+        if (state.selectedBrickId === removed.id) {
+          state.selectedBrickId = null;
+          updateSelectionBar();
+          updateSelectionHighlight();
+        }
+        hoveredBrickId = null;
+        eraseOutline.visible = false;
+        sfx.playPop();
+        updateStepSliderRange();
+        updateStatsUI();
+        saveAuto();
+        requestRender();
+      }
+
+      function nudgeSelectedBrick(dx, dy, dz, dRot = 0) {
+        const b = bricks.find((x) => x.id === state.selectedBrickId);
+        if (!b) return;
+        const nextRot = (b.rot + dRot + 4) % 4;
+        const nx = b.gx + dx;
+        const ny = b.gy + dy;
+        const nz = b.gz + dz;
+        if (!canPlaceBrick(b.partId, nx, ny, nz, nextRot, b.id)) return;
+
+        pushHistory();
+        setOccupancy(b, false);
+        b.gx = nx;
+        b.gy = ny;
+        b.gz = nz;
+        b.rot = nextRot;
+        setOccupancy(b, true);
+
+        const { fw, fd } = getFootprint(b.partId, b.rot);
+        const pos = gridToWorld(b.gx, b.gy, b.gz, fw, fd);
+        const obj = brickObjects.get(b.id);
+        obj.baseY = pos.y;
+        obj.group.position.set(pos.x, pos.y + b.gy * state.explodeCurrent * 0.45, pos.z);
+        obj.group.rotation.y = -b.rot * (Math.PI / 2);
+
+        updateSelectionHighlight();
+        sfx.playSnap(1.08);
+        saveAuto();
+        requestRender();
+      }
+
+      function duplicateSelectedBrick() {
+        const b = bricks.find((x) => x.id === state.selectedBrickId);
+        if (!b) return;
+        const { h } = getFootprint(b.partId, b.rot);
+        // Try directly above, then adjacent
+        const candidates = [
+          [b.gx, b.gy + h, b.gz],
+          [b.gx + 1, b.gy, b.gz],
+          [b.gx - 1, b.gy, b.gz],
+          [b.gx, b.gy, b.gz + 1],
+          [b.gx, b.gy, b.gz - 1],
+        ];
+        for (const [cx, cy, cz] of candidates) {
+          if (canPlaceBrick(b.partId, cx, cy, cz, b.rot)) {
+            pushHistory();
+            const dup = placeBrick(b.partId, b.colorId, cx, cy, cz, b.rot, true);
+            state.selectedBrickId = dup.id;
+            updateSelectionBar();
+            updateSelectionHighlight();
+            updateStepSliderRange();
+            updateStatsUI();
+            saveAuto();
+            sfx.playSnap(1.1);
+            startAnimationLoop();
+            return;
+          }
+        }
+      }
+
+      // =========================================================================
+      // Pointer Drag Threshold (Orbit cleanly vs Click to Build)
+      // =========================================================================
+      let pointerDownPos = null;
+      let lastMoveRaycast = 0;
+
+      renderer.domElement.addEventListener('pointerdown', (e) => {
+        if (e.button === 0) {
+          pointerDownPos = { x: e.clientX, y: e.clientY };
+        }
+      });
+
+      renderer.domElement.addEventListener('pointermove', (e) => {
+        const now = performance.now();
+        if (now - lastMoveRaycast < 24) return; // Throttle ~40hz for crisp smoothness
+        lastMoveRaycast = now;
+        if (pointerDownPos && Math.hypot(e.clientX - pointerDownPos.x, e.clientY - pointerDownPos.y) > 5) {
+          // User is orbiting -> hide ghost temporarily
+          ghostGroup.visible = false;
+          mirrorGhostGroup.visible = false;
+          requestRender();
+          return;
+        }
+        updateHoverFromPointer(e.clientX, e.clientY);
+      });
+
+      renderer.domElement.addEventListener('pointerup', (e) => {
+        if (e.button === 0 && pointerDownPos) {
+          const dist = Math.hypot(e.clientX - pointerDownPos.x, e.clientY - pointerDownPos.y);
+          pointerDownPos = null;
+          if (dist < 5) {
+            handleCanvasClick(e);
+          }
+        }
+      });
+
+      renderer.domElement.addEventListener('pointerleave', () => {
+        ghostGroup.visible = false;
+        mirrorGhostGroup.visible = false;
+        eraseOutline.visible = false;
+        document.getElementById('coordReadout').classList.remove('visible');
+        requestRender();
+      });
+
+      // =========================================================================
+      // Starter Templates (Hand-crafted authentic LEGO models)
+      // =========================================================================
+      const TEMPLATES = [
+        {
+          id: 'roadster',
+          name: 'Retro Roadster',
+          desc: 'Classic red sports car with wheels, headlights, and windshield',
+          plateSize: 20,
+          plateColor: 'gray',
+          build: () => {
+            const list = [];
+            const add = (partId, colorId, gx, gy, gz, rot = 0) =>
+              list.push({ id: `b_${idCounter++}`, partId, colorId, gx, gy, gz, rot });
+            // Curb strip beside car
+            for (let x = 5; x < 15; x += 2) {
+              add('tile_1x2', x % 4 === 1 ? 'red' : 'white', x, 0, 5, 1);
+            }
+            // Axles & wheels (car runs along X axis: x=5..14, z=9..10)
+            add('wheel_1x2', 'dbg', 7, 0, 9, 0);
+            add('wheel_1x2', 'dbg', 12, 0, 9, 0);
+            // Undercarriage chassis at y=2 (clears y=0..1 wheels)
+            add('plate_2x4', 'dbg', 8, 2, 9, 1);
+            add('plate_1x2', 'lbg', 6, 2, 9, 0);
+            add('plate_1x2', 'lbg', 13, 2, 9, 0);
+            // Front bumper + headlights
+            add('plate_1x2', 'lbg', 14, 2, 9, 0);
+            add('round_plate_1x1', 'trans_amber', 14, 3, 9, 0);
+            add('round_plate_1x1', 'trans_amber', 14, 3, 10, 0);
+            // Rear bumper + taillights
+            add('plate_1x2', 'lbg', 5, 2, 9, 0);
+            add('round_plate_1x1', 'trans_red', 5, 3, 9, 0);
+            add('round_plate_1x1', 'trans_red', 5, 3, 10, 0);
+            // Main red bodywork at y=3..5
+            add('brick_2x4', 'red', 8, 3, 9, 1);
+            add('brick_1x2', 'red', 7, 3, 9, 0);
+            add('brick_1x2', 'red', 12, 3, 9, 0);
+            // Front sloped hood + smooth radiator grille
+            add('slope_1x2', 'red', 12, 6, 9, 3);
+            add('slope_1x2', 'red', 12, 6, 10, 3);
+            add('tile_1x2', 'white', 13, 3, 9, 0);
+            // Cabin seats & windshield
+            add('plate_2x2', 'tan', 8, 6, 9, 0);
+            add('window_1x2x2', 'trans_blue', 10, 6, 9, 0);
+            // Rear deck & spoiler
+            add('slope_1x2', 'red', 6, 3, 9, 1);
+            add('slope_1x2', 'red', 6, 3, 10, 1);
+            add('tile_1x2', 'black', 6, 6, 9, 0);
+            add('brick_1x2', 'red', 7, 6, 9, 0);
+            return list;
+          },
+        },
+        {
+          id: 'cabin',
+          name: 'Woodland A-Frame Cabin',
+          desc: 'Cozy timber cabin with arched door, chimney, and pine tree',
+          plateSize: 20,
+          plateColor: 'green',
+          build: () => {
+            const list = [];
+            const add = (partId, colorId, gx, gy, gz, rot = 0) =>
+              list.push({ id: `b_${idCounter++}`, partId, colorId, gx, gy, gz, rot });
+            // Stone foundation
+            add('plate_4x4', 'lbg', 6, 0, 7, 0);
+            add('plate_4x4', 'lbg', 10, 0, 7, 0);
+            add('plate_2x4', 'lbg', 6, 0, 11, 1);
+            add('plate_2x4', 'lbg', 10, 0, 11, 1);
+            // Cabin side walls (y=1..3)
+            add('brick_1x4', 'brown', 6, 1, 7, 0);
+            add('brick_1x4', 'brown', 13, 1, 7, 0);
+            add('brick_1x2', 'brown', 6, 1, 11, 0);
+            add('brick_1x2', 'brown', 13, 1, 11, 0);
+            add('brick_2x4', 'tan', 7, 1, 7, 1);
+            add('brick_1x2', 'tan', 11, 1, 7, 1);
+            // Front wall with arch door & window
+            add('brick_1x2', 'brown', 7, 1, 12, 1);
+            add('arch_1x4', 'brown', 9, 1, 12, 1);
+            add('window_1x2x2', 'white', 11, 4, 12, 1);
+            // Second level walls (y=4..6)
+            add('brick_1x4', 'brown', 6, 4, 7, 0);
+            add('brick_1x4', 'brown', 13, 4, 7, 0);
+            add('brick_2x4', 'tan', 7, 4, 7, 1);
+            add('brick_1x2', 'tan', 11, 4, 7, 1);
+            // Pitched red roof slopes (y=7..9)
+            for (let x = 6; x <= 12; x += 2) {
+              add('slope_2x3', 'red', x, 7, 6, 2);
+              add('slope_2x3', 'red', x, 7, 11, 0);
+            }
+            add('brick_2x4', 'red', 7, 7, 9, 1);
+            add('brick_1x2', 'red', 11, 7, 9, 1);
+            add('slope_2x2', 'red', 7, 10, 8, 2);
+            add('slope_2x2', 'red', 9, 10, 8, 2);
+            add('slope_2x2', 'red', 11, 10, 8, 2);
+            add('slope_2x2', 'red', 7, 10, 10, 0);
+            add('slope_2x2', 'red', 9, 10, 10, 0);
+            add('slope_2x2', 'red', 11, 10, 10, 0);
+            // Chimney + smoke
+            add('brick_1x1', 'dbg', 12, 10, 7, 0);
+            add('brick_1x1', 'dbg', 12, 13, 7, 0);
+            add('round_plate_1x1', 'white', 12, 16, 7, 0);
+            // Pine tree beside cabin
+            add('round_1x1', 'brown', 3, 0, 11, 0);
+            add('round_2x2', 'green', 2, 3, 10, 0);
+            add('round_2x2', 'green', 2, 6, 10, 0);
+            add('cone_1x1', 'green', 3, 9, 11, 0);
+            // Stepping stones
+            add('tile_1x2', 'lbg', 9, 0, 14, 1);
+            add('tile_1x2', 'lbg', 9, 0, 16, 1);
+            return list;
+          },
+        },
+        {
+          id: 'spaceship',
+          name: 'Galaxy Cruiser',
+          desc: 'Swept-wing retro starfighter with twin ion thrusters',
+          plateSize: 20,
+          plateColor: 'dark',
+          build: () => {
+            const list = [];
+            const add = (partId, colorId, gx, gy, gz, rot = 0) =>
+              list.push({ id: `b_${idCounter++}`, partId, colorId, gx, gy, gz, rot });
+            // Landing gear pads
+            add('round_plate_1x1', 'lbg', 9, 0, 14, 0);
+            add('round_plate_1x1', 'lbg', 10, 0, 14, 0);
+            add('round_plate_1x1', 'lbg', 6, 0, 7, 0);
+            add('round_plate_1x1', 'lbg', 13, 0, 7, 0);
+            // Main fuselage & swept wings (non-overlapping x=4..7, 8..11, 12..15)
+            add('plate_4x4', 'blue', 8, 1, 6, 0);
+            add('plate_4x4', 'blue', 4, 1, 6, 0);
+            add('plate_4x4', 'blue', 12, 1, 6, 0);
+            add('plate_2x4', 'blue', 9, 1, 10, 0);
+            add('plate_2x2', 'lbg', 9, 1, 14, 0);
+            // Nose cone
+            add('slope_2x3', 'blue', 9, 2, 13, 0);
+            add('tile_1x2', 'yellow', 9, 2, 16, 1);
+            // Cockpit canopy
+            add('slope_2x2', 'trans_amber', 9, 2, 11, 0);
+            add('brick_2x2', 'trans_amber', 9, 2, 9, 0);
+            add('tile_2x2', 'blue', 9, 5, 9, 0);
+            // Wingtip lasers
+            add('brick_1x2', 'lbg', 5, 2, 7, 0);
+            add('cone_1x1', 'trans_green', 5, 2, 9, 0);
+            add('brick_1x2', 'lbg', 14, 2, 7, 0);
+            add('cone_1x1', 'trans_green', 14, 2, 9, 0);
+            // Twin tail fins & thrusters
+            add('slope_1x2', 'yellow', 8, 2, 6, 2);
+            add('slope_1x2', 'yellow', 11, 2, 6, 2);
+            add('round_1x1', 'dbg', 9, 2, 5, 0);
+            add('round_1x1', 'dbg', 10, 2, 5, 0);
+            add('round_plate_1x1', 'trans_amber', 9, 2, 4, 0);
+            add('round_plate_1x1', 'trans_amber', 10, 2, 4, 0);
+            return list;
+          },
+        },
+        {
+          id: 'duck',
+          name: 'Classic Brick Duck',
+          desc: 'Iconic yellow and orange brick sculpture',
+          plateSize: 20,
+          plateColor: 'blue',
+          build: () => {
+            const list = [];
+            const add = (partId, colorId, gx, gy, gz, rot = 0) =>
+              list.push({ id: `b_${idCounter++}`, partId, colorId, gx, gy, gz, rot });
+            // Orange webbed feet
+            add('plate_2x2', 'orange', 8, 0, 9, 0);
+            add('plate_2x2', 'orange', 11, 0, 9, 0);
+            // Legs (y=1..3)
+            add('brick_1x1', 'orange', 8, 1, 9, 0);
+            add('brick_1x1', 'orange', 12, 1, 9, 0);
+            // Yellow body
+            add('brick_2x6', 'yellow', 7, 4, 9, 1);
+            add('brick_2x4', 'yellow', 8, 7, 9, 1);
+            add('slope_inv_1x2', 'yellow', 6, 7, 9, 1);
+            add('slope_inv_1x2', 'yellow', 6, 7, 10, 1);
+            add('slope_1x2', 'yellow', 6, 10, 9, 1);
+            add('slope_1x2', 'yellow', 6, 10, 10, 1);
+            // Neck & Head
+            add('brick_2x2', 'yellow', 10, 10, 9, 0);
+            add('brick_2x3', 'yellow', 10, 13, 9, 1);
+            // Eyes
+            add('brick_1x1', 'white', 11, 16, 9, 0);
+            add('brick_1x1', 'white', 11, 16, 10, 0);
+            add('round_plate_1x1', 'black', 12, 16, 9, 0);
+            add('round_plate_1x1', 'black', 12, 16, 10, 0);
+            // Crown
+            add('slope_2x2', 'yellow', 10, 19, 9, 3);
+            // Orange bill
+            add('plate_2x2', 'orange', 13, 13, 9, 0);
+            add('tile_2x2', 'orange', 13, 14, 9, 0);
+            return list;
+          },
+        },
+      ];
+
+      function loadTemplate(templateId) {
+        const tpl = TEMPLATES.find((t) => t.id === templateId);
+        if (!tpl) return;
+        pushHistory();
+        state.plateSize = tpl.plateSize;
+        state.plateColor = tpl.plateColor;
+        state.selectedBrickId = null;
+        state.stepLimit = null;
+        bricks = tpl.build();
+        rebuildBaseplate();
+        rebuildAllBricks();
+        syncSettingsUI();
+        updateSelectionBar();
+        saveAuto();
+        focusCameraPreset('iso');
+      }
+
+      // =========================================================================
+      // Camera Presets & Smooth Damping Loop
+      // =========================================================================
+      let camAnimTarget = null; // { pos: Vector3, lookAt: Vector3 }
+      let animLoopRunning = false;
+      let renderBusy = false;
+      let renderDirty = false;
+      let frameId = 0;
+      const clock = new THREE.Clock();
+
+      function focusCameraPreset(preset) {
+        const s = state.plateSize;
+        const dist = s * 1.15;
+        let pos, lookAt;
+        lookAt = new THREE.Vector3(0, 1.5, 0);
+        if (preset === 'iso') {
+          pos = new THREE.Vector3(dist * 0.78, dist * 0.64, dist * 0.85);
+        } else if (preset === 'front') {
+          pos = new THREE.Vector3(0, dist * 0.38, dist * 1.12);
+        } else if (preset === 'top') {
+          pos = new THREE.Vector3(0, dist * 1.35, 0.01);
+          lookAt.set(0, 0, 0);
+        }
+        camAnimTarget = { pos, lookAt };
+        startAnimationLoop();
+      }
+
+      controls.addEventListener('start', () => {
+        camAnimTarget = null;
+      });
+      controls.addEventListener('change', () => {
+        requestRender();
+      });
+
+      function afterDraw(cb) {
+        const gl = renderer.getContext();
+        const sync = gl.fenceSync ? gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0) : null;
+        gl.flush();
+        if (!sync) {
+          frameId = window.setTimeout(cb, 80);
+          return;
+        }
+        const poll = () => {
+          const st = gl.getSyncParameter(sync, gl.SYNC_STATUS);
+          if (st === gl.UNSIGNALED) {
+            frameId = window.setTimeout(poll, 5);
+          } else {
+            gl.deleteSync(sync);
+            frameId = window.setTimeout(cb, 80);
+          }
+        };
+        frameId = window.setTimeout(poll, 5);
+      }
+
+      function requestRender() {
+        if (animLoopRunning) return;
+        if (renderBusy) {
+          renderDirty = true;
+          return;
+        }
+        renderBusy = true;
+        frameId = requestAnimationFrame(() => {
+          renderDirty = false;
+          controls.update();
+          renderer.render(scene, camera);
+          const done = () => {
+            renderBusy = false;
+            if (renderDirty) requestRender();
+          };
+          if (isSoftwareGl) afterDraw(done);
+          else done();
+        });
+      }
+
+      function startAnimationLoop() {
+        if (animLoopRunning) return;
+        animLoopRunning = true;
+        clock.getDelta();
+        tickLoop();
+      }
+
+      function tickLoop() {
+        const dt = Math.min(clock.getDelta(), 0.08);
+        let stillAnimating = false;
+
+        // 1. Brick snap drop bounce animations
+        for (const obj of brickObjects.values()) {
+          if (obj.animOffset > 0.002) {
+            obj.animOffset = THREE.MathUtils.damp(obj.animOffset, 0, 18, dt);
+            stillAnimating = true;
+          } else {
+            obj.animOffset = 0;
+          }
+        }
+
+        // 2. Explode slider smooth damping
+        if (Math.abs(state.explodeCurrent - state.explodeRatio) > 0.002) {
+          state.explodeCurrent = THREE.MathUtils.damp(state.explodeCurrent, state.explodeRatio, 12, dt);
+          stillAnimating = true;
+        } else {
+          state.explodeCurrent = state.explodeRatio;
+        }
+
+        if (stillAnimating) {
+          applyVisibilityAndExplode();
+          updateSelectionHighlight();
+        }
+
+        // 3. Camera preset smooth glide
+        if (camAnimTarget) {
+          camera.position.x = THREE.MathUtils.damp(camera.position.x, camAnimTarget.pos.x, 8, dt);
+          camera.position.y = THREE.MathUtils.damp(camera.position.y, camAnimTarget.pos.y, 8, dt);
+          camera.position.z = THREE.MathUtils.damp(camera.position.z, camAnimTarget.pos.z, 8, dt);
+          controls.target.x = THREE.MathUtils.damp(controls.target.x, camAnimTarget.lookAt.x, 8, dt);
+          controls.target.y = THREE.MathUtils.damp(controls.target.y, camAnimTarget.lookAt.y, 8, dt);
+          controls.target.z = THREE.MathUtils.damp(controls.target.z, camAnimTarget.lookAt.z, 8, dt);
+
+          if (camera.position.distanceTo(camAnimTarget.pos) < 0.03) {
+            camera.position.copy(camAnimTarget.pos);
+            controls.target.copy(camAnimTarget.lookAt);
+            camAnimTarget = null;
+          } else {
+            stillAnimating = true;
+          }
+        }
+
+        // 4. Turntable auto-spin
+        if (state.turntable) {
+          controls.autoRotate = true;
+          controls.autoRotateSpeed = 2.2;
+          stillAnimating = true;
+        } else {
+          controls.autoRotate = false;
+        }
+
+        controls.update();
+        renderer.render(scene, camera);
+
+        if (stillAnimating) {
+          if (isSoftwareGl) afterDraw(tickLoop);
+          else frameId = requestAnimationFrame(tickLoop);
+        } else {
+          animLoopRunning = false;
+        }
+      }
+
+      function applyVisibilityAndExplode() {
+        const limit = state.stepLimit === null ? bricks.length : state.stepLimit;
+        for (let i = 0; i < bricks.length; i++) {
+          const b = bricks[i];
+          const obj = brickObjects.get(b.id);
+          if (!obj) continue;
+          obj.group.visible = i < limit;
+          obj.group.position.y = obj.baseY + b.gy * state.explodeCurrent * 0.45 + obj.animOffset;
+        }
+      }
+
+      // =========================================================================
+      // UI Rendering & Event Bindings
+      // =========================================================================
+      function createBrickSvg(part) {
+        // Crisp custom vector mini-diagram per part
+        if (part.shape === 'cylinder' || part.shape === 'cone') {
+          const isCone = part.shape === 'cone';
+          return `<svg viewBox="0 0 36 28" fill="none" stroke="currentColor" stroke-width="1.6">
+            ${
+              isCone
+                ? '<polygon points="10,23 26,23 22,8 14,8" fill="currentColor" fill-opacity="0.16"/><rect x="14.5" y="4.5" width="7" height="3.5" rx="1"/>'
+                : `<rect x="${part.w === 2 ? 7 : 11}" y="${part.h === 1 ? 14 : 8}" width="${part.w === 2 ? 22 : 14}" height="${part.h === 1 ? 8 : 15}" rx="3" fill="currentColor" fill-opacity="0.16"/><rect x="14.5" y="${part.h === 1 ? 10.5 : 4.5}" width="7" height="3.5" rx="1"/>`
+            }
+          </svg>`;
+        }
+        if (part.shape === 'slope' || part.shape === 'inv_slope' || part.shape === 'corner_slope') {
+          if (part.shape === 'inv_slope') {
+            return `<svg viewBox="0 0 36 28" fill="none" stroke="currentColor" stroke-width="1.6">
+              <polygon points="7,7 29,7 29,12 16,23 7,23" fill="currentColor" fill-opacity="0.16"/>
+              <rect x="9" y="4" width="6" height="3" rx="0.8"/><rect x="20" y="4" width="6" height="3" rx="0.8"/>
+            </svg>`;
+          }
+          return `<svg viewBox="0 0 36 28" fill="none" stroke="currentColor" stroke-width="1.6">
+            <polygon points="7,8 17,8 29,19 29,23 7,23" fill="currentColor" fill-opacity="0.16"/>
+            <rect x="9" y="5" width="6" height="3" rx="0.8"/>
+          </svg>`;
+        }
+        if (part.shape === 'arch') {
+          return `<svg viewBox="0 0 36 28" fill="none" stroke="currentColor" stroke-width="1.6">
+            <path d="M5 23V9h26v14h-6v-5a7 7 0 0 0-14 0v5H5z" fill="currentColor" fill-opacity="0.16"/>
+            <rect x="7" y="6" width="4" height="3" rx="0.7"/><rect x="13" y="6" width="4" height="3" rx="0.7"/>
+            <rect x="19" y="6" width="4" height="3" rx="0.7"/><rect x="25" y="6" width="4" height="3" rx="0.7"/>
+          </svg>`;
+        }
+        if (part.shape === 'window') {
+          return `<svg viewBox="0 0 36 28" fill="none" stroke="currentColor" stroke-width="1.6">
+            <rect x="9" y="5" width="18" height="19" rx="1.5" fill="currentColor" fill-opacity="0.12"/>
+            <rect x="12" y="8" width="12" height="13" fill="#72c8f7" fill-opacity="0.4"/>
+            <rect x="11" y="2.5" width="5" height="2.5" rx="0.6"/><rect x="20" y="2.5" width="5" height="2.5" rx="0.6"/>
+          </svg>`;
+        }
+        if (part.shape === 'wheel') {
+          return `<svg viewBox="0 0 36 28" fill="none" stroke="currentColor" stroke-width="1.6">
+            <rect x="9" y="7" width="18" height="7" rx="1" fill="currentColor" fill-opacity="0.18"/>
+            <circle cx="13" cy="18" r="6" fill="currentColor" fill-opacity="0.85"/><circle cx="13" cy="18" r="2.5" fill="#fff"/>
+            <circle cx="23" cy="18" r="6" fill="currentColor" fill-opacity="0.85"/><circle cx="23" cy="18" r="2.5" fill="#fff"/>
+          </svg>`;
+        }
+        // Standard block / plate / tile
+        const maxSpan = Math.max(part.w, part.d);
+        const bodyW = Math.min(28, 8 + maxSpan * 4.5);
+        const bodyH = part.h === 1 ? 6 : 13;
+        const x0 = (36 - bodyW) / 2;
+        const y0 = 23 - bodyH;
+        const studCount = Math.min(4, maxSpan);
+        let studsSvg = '';
+        if (part.studs) {
+          const step = bodyW / studCount;
+          for (let i = 0; i < studCount; i++) {
+            const sx = x0 + step * i + (step - 4) / 2;
+            studsSvg += `<rect x="${sx.toFixed(1)}" y="${(y0 - 3).toFixed(1)}" width="4" height="3" rx="0.7"/>`;
+          }
+        }
+        return `<svg viewBox="0 0 36 28" fill="none" stroke="currentColor" stroke-width="1.5">
+          <rect x="${x0}" y="${y0}" width="${bodyW}" height="${bodyH}" rx="1.5" fill="currentColor" fill-opacity="0.16"/>
+          ${studsSvg}
+        </svg>`;
+      }
+
+      function renderCategoryTabs() {
+        const container = document.getElementById('categoryTabs');
+        container.innerHTML = '';
+        for (const cat of BRICK_CATEGORIES) {
+          const btn = document.createElement('button');
+          btn.className = `cat-tab${state.activeCategory === cat.id ? ' active' : ''}`;
+          btn.textContent = cat.label;
+          btn.onclick = () => {
+            state.activeCategory = cat.id;
+            renderCategoryTabs();
+            renderBrickRail();
+          };
+          container.appendChild(btn);
+        }
+      }
+
+      function renderBrickRail() {
+        const rail = document.getElementById('brickRail');
+        rail.innerHTML = '';
+        const filtered = BRICK_CATALOG.filter((b) => b.category === state.activeCategory);
+        for (const part of filtered) {
+          const card = document.createElement('button');
+          card.className = `brick-card${state.activePartId === part.id ? ' active' : ''}`;
+          card.title = part.name;
+          card.innerHTML = `${createBrickSvg(part)}<span class="brick-card-label">${part.name.replace(/ Brick| Plate| Tile/, '')}</span>`;
+          card.onclick = () => {
+            state.activePartId = part.id;
+            if (state.tool !== 'build') setTool('build');
+            renderBrickRail();
+            updateGhostGeometry();
+            requestRender();
+          };
+          rail.appendChild(card);
+        }
+      }
+
+      function renderSwatches() {
+        const grid = document.getElementById('swatchGrid');
+        grid.innerHTML = '';
+        for (const c of COLOR_PALETTE) {
+          const btn = document.createElement('button');
+          btn.className = `swatch-btn${state.activeColorId === c.id ? ' active' : ''}${
+            c.type === 'trans' ? ' is-trans' : c.type === 'metal' ? ' is-metal' : ''
+          }`;
+          btn.style.backgroundColor = c.hex;
+          btn.title = c.name;
+          btn.setAttribute('aria-label', c.name);
+          btn.onclick = () => {
+            state.activeColorId = c.id;
+            document.getElementById('activeColorName').textContent = c.name;
+            renderSwatches();
+            updateGhostGeometry();
+            requestRender();
+          };
+          grid.appendChild(btn);
+        }
+        const activeColor = COLOR_MAP.get(state.activeColorId);
+        if (activeColor) document.getElementById('activeColorName').textContent = activeColor.name;
+      }
+
+      function setTool(toolId) {
+        state.tool = toolId;
+        document.querySelectorAll('[data-tool]').forEach((el) => {
+          el.classList.toggle('active', el.dataset.tool === toolId);
+        });
+        if (toolId !== 'select') {
+          state.selectedBrickId = null;
+          updateSelectionBar();
+          updateSelectionHighlight();
+        }
+        ghostGroup.visible = false;
+        mirrorGhostGroup.visible = false;
+        eraseOutline.visible = false;
+        requestRender();
+      }
+
+      function updateStatsUI() {
+        document.getElementById('statBricks').textContent = `${bricks.length} ${bricks.length === 1 ? 'brick' : 'bricks'}`;
+        document.getElementById('statPlate').textContent = `${state.plateSize}×${state.plateSize} plate`;
+        document.getElementById('statRot').textContent = `${state.rotation * 90}°`;
+      }
+
+      function updateUndoRedoButtons() {
+        document.getElementById('btnUndo').disabled = undoStack.length === 0;
+        document.getElementById('btnRedo').disabled = redoStack.length === 0;
+      }
+
+      function updateSelectionBar() {
+        const bar = document.getElementById('selectionBar');
+        const b = bricks.find((x) => x.id === state.selectedBrickId);
+        if (!b) {
+          bar.classList.remove('visible');
+          return;
+        }
+        const def = BRICK_MAP.get(b.partId);
+        const col = COLOR_MAP.get(b.colorId);
+        document.getElementById('selectionLabel').textContent = `${def.name} · ${col.name}`;
+        bar.classList.add('visible');
+      }
+
+      function updateStepSliderRange() {
+        const slider = document.getElementById('stepSlider');
+        const label = document.getElementById('stepVal');
+        slider.max = String(bricks.length);
+        const val = state.stepLimit === null ? bricks.length : Math.min(state.stepLimit, bricks.length);
+        slider.value = String(val);
+        label.textContent = `${val}/${bricks.length}`;
+      }
+
+      function syncSettingsUI() {
+        document.querySelectorAll('#plateSizeSeg .seg-btn').forEach((btn) => {
+          btn.classList.toggle('active', Number(btn.dataset.size) === state.plateSize);
+        });
+        document.querySelectorAll('#plateColorSeg .seg-btn').forEach((btn) => {
+          btn.classList.toggle('active', btn.dataset.pcolor === state.plateColor);
+        });
+        document.getElementById('btnToggleGrid').textContent = state.showGrid ? 'Visible' : 'Hidden';
+      }
+
+      function toggleTheme() {
+        state.darkTheme = !state.darkTheme;
+        document.documentElement.classList.toggle('dark', state.darkTheme);
+        const bg = state.darkTheme ? darkBgColor : lightBgColor;
+        scene.background.copy(bg);
+        scene.fog.color.copy(bg);
+        studioFloor.material.color.set(state.darkTheme ? '#161a22' : '#e6e9ef');
+        if (gridHelperLines) {
+          gridHelperLines.material.color.set(state.darkTheme ? 0xffffff : 0x0f172a);
+          gridHelperLines.material.opacity = state.darkTheme ? 0.14 : 0.1;
+        }
+        requestRender();
+      }
+
+      // Wire controls
+      document.querySelectorAll('[data-tool]').forEach((btn) => {
+        btn.addEventListener('click', () => setTool(btn.dataset.tool));
+      });
+
+      document.getElementById('btnRotate').addEventListener('click', () => {
+        if (state.tool === 'select' && state.selectedBrickId) {
+          nudgeSelectedBrick(0, 0, 0, 1);
+        } else {
+          state.rotation = (state.rotation + 1) % 4;
+          updateStatsUI();
+          if (hoverPlacement) {
+            ghostGroup.rotation.y = -state.rotation * (Math.PI / 2);
+          }
+          sfx.playSnap(1.2);
+          requestRender();
+        }
+      });
+
+      document.getElementById('btnMirror').addEventListener('click', (e) => {
+        state.mirrorX = !state.mirrorX;
+        e.currentTarget.classList.toggle('active', state.mirrorX);
+        if (mirrorLineMesh) mirrorLineMesh.visible = state.mirrorX;
+        if (!state.mirrorX) mirrorGhostGroup.visible = false;
+        requestRender();
+      });
+
+      document.getElementById('explodeSlider').addEventListener('input', (e) => {
+        const val = Number(e.target.value);
+        state.explodeRatio = val / 100;
+        document.getElementById('explodeVal').textContent = `${val}%`;
+        startAnimationLoop();
+      });
+
+      document.getElementById('stepSlider').addEventListener('input', (e) => {
+        const val = Number(e.target.value);
+        state.stepLimit = val >= bricks.length ? null : val;
+        document.getElementById('stepVal').textContent = `${val}/${bricks.length}`;
+        applyVisibilityAndExplode();
+        requestRender();
+      });
+
+      document.querySelectorAll('[data-cam]').forEach((btn) => {
+        btn.addEventListener('click', () => focusCameraPreset(btn.dataset.cam));
+      });
+
+      document.getElementById('btnSpin').addEventListener('click', (e) => {
+        state.turntable = !state.turntable;
+        e.currentTarget.classList.toggle('active', state.turntable);
+        if (state.turntable) startAnimationLoop();
+      });
+
+      document.getElementById('btnTheme').addEventListener('click', toggleTheme);
+
+      document.getElementById('btnSound').addEventListener('click', () => {
+        sfx.enabled = !sfx.enabled;
+        document.getElementById('soundIconOn').style.display = sfx.enabled ? 'block' : 'none';
+        document.getElementById('soundIconOff').style.display = sfx.enabled ? 'none' : 'block';
+      });
+
+      document.getElementById('btnToggleDock').addEventListener('click', () => {
+        state.dockCollapsed = !state.dockCollapsed;
+        document.getElementById('dockWrapper').classList.toggle('collapsed', state.dockCollapsed);
+        document.getElementById('dockToggleText').textContent = state.dockCollapsed ? 'Show Dock' : 'Hide Dock';
+        document.getElementById('dockChevron').style.transform = state.dockCollapsed ? 'rotate(180deg)' : 'rotate(0deg)';
+      });
+
+      document.getElementById('btnUndo').addEventListener('click', undo);
+      document.getElementById('btnRedo').addEventListener('click', redo);
+
+      // Selection bar buttons
+      document.getElementById('btnSelLeft').addEventListener('click', () => nudgeSelectedBrick(-1, 0, 0));
+      document.getElementById('btnSelRight').addEventListener('click', () => nudgeSelectedBrick(1, 0, 0));
+      document.getElementById('btnSelBack').addEventListener('click', () => nudgeSelectedBrick(0, 0, -1));
+      document.getElementById('btnSelFwd').addEventListener('click', () => nudgeSelectedBrick(0, 0, 1));
+      document.getElementById('btnSelUp').addEventListener('click', () => nudgeSelectedBrick(0, 1, 0));
+      document.getElementById('btnSelDown').addEventListener('click', () => nudgeSelectedBrick(0, -1, 0));
+      document.getElementById('btnSelRotate').addEventListener('click', () => nudgeSelectedBrick(0, 0, 0, 1));
+      document.getElementById('btnSelDup').addEventListener('click', duplicateSelectedBrick);
+      document.getElementById('btnSelPaint').addEventListener('click', () => {
+        const b = bricks.find((x) => x.id === state.selectedBrickId);
+        if (!b) return;
+        pushHistory();
+        b.colorId = state.activeColorId;
+        brickObjects.get(b.id).mainMesh.material = getBrickMaterial(b.colorId);
+        updateSelectionBar();
+        saveAuto();
+        requestRender();
+      });
+      document.getElementById('btnSelDelete').addEventListener('click', () => {
+        if (state.selectedBrickId) eraseBrickById(state.selectedBrickId);
+      });
+
+      // Modals
+      function openModal(id) {
+        document.getElementById(id).classList.add('open');
+      }
+      function closeModal(id) {
+        document.getElementById(id).classList.remove('open');
+      }
+      document.querySelectorAll('[data-close]').forEach((btn) => {
+        btn.addEventListener('click', () => closeModal(btn.dataset.close));
+      });
+      document.querySelectorAll('.modal-backdrop').forEach((bg) => {
+        bg.addEventListener('click', (e) => {
+          if (e.target === bg) bg.classList.remove('open');
+        });
+      });
+
+      // Templates modal
+      document.getElementById('btnTemplates').addEventListener('click', () => {
+        const grid = document.getElementById('templateGrid');
+        grid.innerHTML = '';
+        for (const tpl of TEMPLATES) {
+          const card = document.createElement('button');
+          card.className = 'template-card';
+          card.innerHTML = `<span class="template-name">${tpl.name}</span><span class="template-meta">${tpl.desc}</span>`;
+          card.onclick = () => {
+            loadTemplate(tpl.id);
+            closeModal('modalTemplates');
+          };
+          grid.appendChild(card);
+        }
+        openModal('modalTemplates');
+      });
+
+      document.getElementById('btnClearPlate').addEventListener('click', () => {
+        if (bricks.length > 0) pushHistory();
+        bricks = [];
+        state.selectedBrickId = null;
+        state.stepLimit = null;
+        rebuildAllBricks();
+        updateSelectionBar();
+        saveAuto();
+        closeModal('modalTemplates');
+        requestRender();
+      });
+
+      // Parts List (BOM) modal
+      document.getElementById('btnParts').addEventListener('click', () => {
+        const body = document.getElementById('partsModalBody');
+        if (bricks.length === 0) {
+          body.innerHTML = '<p style="margin:0;color:var(--text-muted);font-size:13px;">No bricks placed on the baseplate yet.</p>';
+          openModal('modalParts');
+          return;
+        }
+        const counts = new Map();
+        for (const b of bricks) {
+          const key = `${b.partId}|${b.colorId}`;
+          counts.set(key, (counts.get(key) || 0) + 1);
+        }
+        const rows = [...counts.entries()]
+          .map(([key, qty]) => {
+            const [partId, colorId] = key.split('|');
+            return { part: BRICK_MAP.get(partId), color: COLOR_MAP.get(colorId), qty };
+          })
+          .sort((a, b) => b.qty - a.qty);
+
+        body.innerHTML = `
+          <div style="font-size:13px;color:var(--text-secondary);">
+            Total: <strong style="color:var(--text-primary);font-variant-numeric:tabular-nums;">${bricks.length}</strong> parts across <strong>${rows.length}</strong> unique combinations
+          </div>
+          <table class="bom-table">
+            <thead>
+              <tr><th>Part</th><th>Color</th><th style="text-align:right;">Qty</th></tr>
+            </thead>
+            <tbody>
+              ${rows
+                .map(
+                  (r) => `<tr>
+                    <td><strong>${r.part.name}</strong></td>
+                    <td><span class="color-chip" style="background:${r.color.hex}"></span>${r.color.name}</td>
+                    <td class="qty">×${r.qty}</td>
+                  </tr>`
+                )
+                .join('')}
+            </tbody>
+          </table>
+        `;
+        openModal('modalParts');
+      });
+
+      // Studio Settings modal
+      document.getElementById('btnSettings').addEventListener('click', () => {
+        syncSettingsUI();
+        openModal('modalSettings');
+      });
+
+      document.querySelectorAll('#plateSizeSeg .seg-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const newSize = Number(btn.dataset.size);
+          if (newSize === state.plateSize) return;
+          pushHistory();
+          state.plateSize = newSize;
+          // Filter out bricks that would fall outside smaller plate
+          bricks = bricks.filter((b) => {
+            const { fw, fd } = getFootprint(b.partId, b.rot);
+            return b.gx + fw <= newSize && b.gz + fd <= newSize;
+          });
+          rebuildBaseplate();
+          rebuildAllBricks();
+          syncSettingsUI();
+          saveAuto();
+          focusCameraPreset('iso');
+        });
+      });
+
+      document.querySelectorAll('#plateColorSeg .seg-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          state.plateColor = btn.dataset.pcolor;
+          rebuildBaseplate();
+          syncSettingsUI();
+          saveAuto();
+          requestRender();
+        });
+      });
+
+      document.getElementById('btnToggleGrid').addEventListener('click', () => {
+        state.showGrid = !state.showGrid;
+        if (gridHelperLines) gridHelperLines.visible = state.showGrid;
+        syncSettingsUI();
+        requestRender();
+      });
+
+      // JSON Export / Import + PNG Snapshot
+      document.getElementById('btnExportJson').addEventListener('click', () => {
+        const payload = JSON.stringify(
+          {
+            format: 'brickstudio-3d-v1',
+            plateSize: state.plateSize,
+            plateColor: state.plateColor,
+            bricks,
+          },
+          null,
+          2
+        );
+        const blob = new Blob([payload], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `brickstudio-${bricks.length}-parts.json`;
+        a.click();
+        URL.revokeObjectURL(url);
+      });
+
+      document.getElementById('btnImportJson').addEventListener('click', () => {
+        document.getElementById('fileInputJson').click();
+      });
+
+      document.getElementById('fileInputJson').addEventListener('change', (e) => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = () => {
+          try {
+            const data = JSON.parse(String(reader.result));
+            if (!Array.isArray(data.bricks)) return;
+            pushHistory();
+            state.plateSize = [16, 20, 24, 32].includes(data.plateSize) ? data.plateSize : 20;
+            state.plateColor = BASEPLATE_COLORS[data.plateColor] ? data.plateColor : 'gray';
+            bricks = data.bricks.filter((b) => BRICK_MAP.has(b.partId) && COLOR_MAP.has(b.colorId));
+            rebuildBaseplate();
+            rebuildAllBricks();
+            syncSettingsUI();
+            saveAuto();
+            focusCameraPreset('iso');
+          } catch {
+            // Ignore malformed JSON
+          }
+        };
+        reader.readAsText(file);
+        e.target.value = '';
+      });
+
+      document.getElementById('btnSnapshot').addEventListener('click', () => {
+        // Hide transient UI gizmos for clean snapshot
+        const prevGhost = ghostGroup.visible;
+        const prevMirrorGhost = mirrorGhostGroup.visible;
+        const prevSel = selectionOutline.visible;
+        ghostGroup.visible = false;
+        mirrorGhostGroup.visible = false;
+        selectionOutline.visible = false;
+
+        renderer.render(scene, camera);
+        const dataUrl = renderer.domElement.toDataURL('image/png');
+
+        ghostGroup.visible = prevGhost;
+        mirrorGhostGroup.visible = prevMirrorGhost;
+        selectionOutline.visible = prevSel;
+        requestRender();
+
+        const a = document.createElement('a');
+        a.href = dataUrl;
+        a.download = `brickstudio-render.png`;
+        a.click();
+      });
+
+      // Keyboard Shortcuts
+      window.addEventListener('keydown', (e) => {
+        if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
+        const key = e.key.toLowerCase();
+
+        if ((e.ctrlKey || e.metaKey) && key === 'z') {
+          e.preventDefault();
+          if (e.shiftKey) redo();
+          else undo();
+          return;
+        }
+        if ((e.ctrlKey || e.metaKey) && key === 'y') {
+          e.preventDefault();
+          redo();
+          return;
+        }
+
+        if (key === 'b' || key === '1') setTool('build');
+        else if (key === 'p' || key === '2') setTool('paint');
+        else if (key === 'i' || key === '3') setTool('pick');
+        else if (key === 'v' || key === '5') setTool('select');
+        else if (key === 'e' || key === '4') setTool('erase');
+        else if (key === 'r') document.getElementById('btnRotate').click();
+        else if (key === 'm') document.getElementById('btnMirror').click();
+        else if (key === 'h') document.getElementById('btnToggleDock').click();
+        else if (key === 'escape') {
+          state.selectedBrickId = null;
+          updateSelectionBar();
+          updateSelectionHighlight();
+          document.querySelectorAll('.modal-backdrop.open').forEach((m) => m.classList.remove('open'));
+          requestRender();
+        } else if (state.selectedBrickId) {
+          if (e.key === 'ArrowLeft') { e.preventDefault(); nudgeSelectedBrick(-1, 0, 0); }
+          else if (e.key === 'ArrowRight') { e.preventDefault(); nudgeSelectedBrick(1, 0, 0); }
+          else if (e.key === 'ArrowUp') { e.preventDefault(); nudgeSelectedBrick(0, 0, -1); }
+          else if (e.key === 'ArrowDown') { e.preventDefault(); nudgeSelectedBrick(0, 0, 1); }
+          else if (e.key === ']') nudgeSelectedBrick(0, 1, 0);
+          else if (e.key === '[') nudgeSelectedBrick(0, -1, 0);
+          else if (key === 'd') duplicateSelectedBrick();
+          else if (e.key === 'Delete' || e.key === 'Backspace') eraseBrickById(state.selectedBrickId);
+        }
+      });
+
+      // Resize Handler
+      window.addEventListener('resize', () => {
+        const w = viewportEl.clientWidth;
+        const h = viewportEl.clientHeight;
+        camera.aspect = w / h;
+        camera.updateProjectionMatrix();
+        renderer.setSize(w, h);
+        renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio, 2));
+        requestRender();
+      });
+
+      // =========================================================================
+      // Initialization
+      // =========================================================================
+      renderCategoryTabs();
+      renderBrickRail();
+      renderSwatches();
+      updateGhostGeometry();
+
+      // Load autosaved build or default Retro Roadster starter
+      let loadedFromStorage = false;
+      try {
+        const saved = localStorage.getItem(STORAGE_KEY);
+        if (saved) {
+          const parsed = JSON.parse(saved);
+          if (Array.isArray(parsed.bricks) && parsed.bricks.length > 0) {
+            state.plateSize = parsed.plateSize || 20;
+            state.plateColor = parsed.plateColor || 'gray';
+            bricks = parsed.bricks;
+            loadedFromStorage = true;
+          }
+        }
+      } catch {
+        loadedFromStorage = false;
+      }
+
+      if (!loadedFromStorage) {
+        const starter = TEMPLATES[0];
+        state.plateSize = starter.plateSize;
+        state.plateColor = starter.plateColor;
+        bricks = starter.build();
+      }
+
+      rebuildBaseplate();
+      rebuildAllBricks();
+      syncSettingsUI();
+      updateUndoRedoButtons();
+
+      if (!isSoftwareGl) {
+        renderer.compile(scene, camera);
+      }
+      requestRender();
+    </script>
+  </body>
+</html>
